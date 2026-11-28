@@ -653,7 +653,7 @@
 
 배포(T23) 전후 상관없이 할 수 있다. 목록을 넣는 일(관리자 버튼)은 배포 뒤, 일반 공개(T24) 전에 한다.
 
-- [ ] **T45 처음 아티스트 목록 만드는 도구와 목록 파일** — SPEC 4.4a / 스킬 `music-data-terms`
+- [x] **T45 처음 아티스트 목록 만드는 도구와 목록 파일** — SPEC 4.4a / 스킬 `music-data-terms`
   - 의존: T08
   - 산출물:
     - ListenBrainz 전체 인기 아티스트 순위(`/1/stats/sitewide/artists`) 이용 조건 원문 확인, 스킬 `music-data-terms` 표에 추가

@@ -1,0 +1,263 @@
+{
+  "payload": {
+    "artists": [
+      {
+        "artist_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+        "artist_name": "Radiohead",
+        "listen_count": 3654336
+      },
+      {
+        "artist_mbid": "f59c5520-5f46-4d2c-b2c4-822eabf53419",
+        "artist_name": "Linkin Park",
+        "listen_count": 3115206
+      },
+      {
+        "artist_mbid": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+        "artist_name": "Daft Punk",
+        "listen_count": 2990142
+      },
+      {
+        "artist_mbid": "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d",
+        "artist_name": "The Beatles",
+        "listen_count": 2964119
+      },
+      {
+        "artist_mbid": "381086ea-f511-4aba-bdf9-71c753dc5077",
+        "artist_name": "Kendrick Lamar",
+        "listen_count": 2882548
+      },
+      {
+        "artist_mbid": "164f0d73-1234-4e2c-8743-d77bf2191051",
+        "artist_name": "Ye",
+        "listen_count": 2861050
+      },
+      {
+        "artist_mbid": "83d91898-7763-47d7-b03b-b92132375c47",
+        "artist_name": "Pink Floyd",
+        "listen_count": 2649352
+      },
+      {
+        "artist_mbid": "e21857d5-3256-4547-afb3-4b6ded592596",
+        "artist_name": "Gorillaz",
+        "listen_count": 2525488
+      },
+      {
+        "artist_mbid": "b95ce3ff-3d05-4e87-9e01-c97b66af13d4",
+        "artist_name": "Eminem",
+        "listen_count": 2430743
+      },
+      {
+        "artist_mbid": "cc197bad-dc9c-440d-a5b5-d52ba2e14234",
+        "artist_name": "Coldplay",
+        "listen_count": 2429694
+      },
+      {
+        "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+        "artist_name": "The Weeknd",
+        "listen_count": 2334815
+      },
+      {
+        "artist_mbid": "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+        "artist_name": "Nirvana",
+        "listen_count": 2323956
+      },
+      {
+        "artist_mbid": "0383dadf-2a4e-4d10-a46a-e9e041da8eb3",
+        "artist_name": "Queen",
+        "listen_count": 2322602
+      },
+      {
+        "artist_mbid": "20244d07-534f-4eff-b4d4-930878889970",
+        "artist_name": "Taylor Swift",
+        "listen_count": 2277581
+      },
+      {
+        "artist_mbid": "8bfac288-ccc5-448d-9573-c33ea2aa5c30",
+        "artist_name": "Red Hot Chili Peppers",
+        "listen_count": 2227337
+      },
+      {
+        "artist_mbid": "5441c29d-3602-4898-b1a1-b77fa23b8e50",
+        "artist_name": "David Bowie",
+        "listen_count": 2198426
+      },
+      {
+        "artist_mbid": "9c9f1380-2516-4fc9-a3e6-f9f61941d090",
+        "artist_name": "Muse",
+        "listen_count": 2152138
+      },
+      {
+        "artist_mbid": "ada7a83c-e3e1-40f1-93f9-3e73dbc9298a",
+        "artist_name": "Arctic Monkeys",
+        "listen_count": 2149860
+      },
+      {
+        "artist_mbid": "65f4f0c5-ef9e-490c-aee3-909e7ae6b2ab",
+        "artist_name": "Metallica",
+        "listen_count": 2123984
+      },
+      {
+        "artist_mbid": "cc0b7089-c08d-4c10-b6b0-873582c17fd6",
+        "artist_name": "System of a Down",
+        "listen_count": 2120338
+      },
+      {
+        "artist_mbid": "084308bd-1654-436f-ba03-df6697104e19",
+        "artist_name": "Green Day",
+        "listen_count": 2004260
+      },
+      {
+        "artist_mbid": "63aa26c3-d59b-4da4-84ac-716b54f1ef4d",
+        "artist_name": "Tame Impala",
+        "listen_count": 1946571
+      },
+      {
+        "artist_mbid": "9fff2f8a-21e6-47de-a2b8-7f449929d43f",
+        "artist_name": "Drake",
+        "listen_count": 1906313
+      },
+      {
+        "artist_mbid": "f6beac20-5dfe-4d1f-ae02-0b0a740aafd6",
+        "artist_name": "Tyler, The Creator",
+        "listen_count": 1881322
+      },
+      {
+        "artist_mbid": "f4abc0b5-3f7a-4eff-8f78-ac078dbce533",
+        "artist_name": "Billie Eilish",
+        "listen_count": 1827915
+      },
+      {
+        "artist_mbid": "678d88b2-87b0-403b-b63d-5da7465aecc3",
+        "artist_name": "Led Zeppelin",
+        "listen_count": 1724128
+      },
+      {
+        "artist_mbid": "650e7db6-b795-4eb5-a702-5ea2fc46c848",
+        "artist_name": "Lady Gaga",
+        "listen_count": 1715449
+      },
+      {
+        "artist_mbid": "260b6184-8828-48eb-945c-bc4cb6fc34ca",
+        "artist_name": "Charli xcx",
+        "listen_count": 1711483
+      },
+      {
+        "artist_mbid": "67f66c07-6e61-4026-ade5-7e782fad3a5d",
+        "artist_name": "Foo Fighters",
+        "listen_count": 1681375
+      },
+      {
+        "artist_mbid": "b7539c32-53e7-4908-bda3-81449c367da6",
+        "artist_name": "Lana Del Rey",
+        "listen_count": 1676772
+      },
+      {
+        "artist_mbid": "012151a8-0f9a-44c9-997f-ebd68b5389f9",
+        "artist_name": "Imagine Dragons",
+        "listen_count": 1629762
+      },
+      {
+        "artist_mbid": "69ee3720-a7cb-4402-b48d-a02c366f2bcf",
+        "artist_name": "The Cure",
+        "listen_count": 1627204
+      },
+      {
+        "artist_mbid": "0d79fe8e-ba27-4859-bb8c-2f255f346853",
+        "artist_name": "BTS",
+        "listen_count": 1621376
+      },
+      {
+        "artist_mbid": "f27ec8db-af05-4f36-916e-3d57f91ecf5e",
+        "artist_name": "Michael Jackson",
+        "listen_count": 1595247
+      },
+      {
+        "artist_mbid": "73e5e69d-3554-40d8-8516-00cb38737a1c",
+        "artist_name": "Rihanna",
+        "listen_count": 1582085
+      },
+      {
+        "artist_mbid": "b7ffd2af-418f-4be2-bdd1-22f8b48613da",
+        "artist_name": "Nine Inch Nails",
+        "listen_count": 1579391
+      },
+      {
+        "artist_mbid": "b071f9fa-14b0-4217-8e97-eb41da73f598",
+        "artist_name": "The Rolling Stones",
+        "listen_count": 1557723
+      },
+      {
+        "artist_mbid": "f181961b-20f7-459e-89de-920ef03c7ed0",
+        "artist_name": "The Strokes",
+        "listen_count": 1526280
+      },
+      {
+        "artist_mbid": "f4fdbb4c-e4b7-47a0-b83b-d91bbfcfa387",
+        "artist_name": "Ariana Grande",
+        "listen_count": 1524395
+      },
+      {
+        "artist_mbid": "f22942a1-6f70-4f48-866e-238cb2308fbd",
+        "artist_name": "Aphex Twin",
+        "listen_count": 1479559
+      },
+      {
+        "artist_mbid": "c07f0676-9143-4217-8a9f-4c26bd636f13",
+        "artist_name": "My Chemical Romance",
+        "listen_count": 1469473
+      },
+      {
+        "artist_mbid": "7527f6c2-d762-4b88-b5e2-9244f1e34c46",
+        "artist_name": "Deftones",
+        "listen_count": 1468359
+      },
+      {
+        "artist_mbid": "44cf61b8-5197-448a-b82b-cef6ee89fac5",
+        "artist_name": "Paramore",
+        "listen_count": 1462719
+      },
+      {
+        "artist_mbid": "a6c6897a-7415-4f8d-b5a5-3a5e05f3be67",
+        "artist_name": "twenty one pilots",
+        "listen_count": 1452238
+      },
+      {
+        "artist_mbid": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+        "artist_name": "Weezer",
+        "listen_count": 1445099
+      },
+      {
+        "artist_mbid": "8538e728-ca0b-4321-b7e5-cff6565dd4c0",
+        "artist_name": "Depeche Mode",
+        "listen_count": 1410762
+      },
+      {
+        "artist_mbid": "95e1ead9-4d31-4808-a7ac-32c3614c116b",
+        "artist_name": "The Killers",
+        "listen_count": 1407774
+      },
+      {
+        "artist_mbid": "bd13909f-1c29-4c27-a874-d4aaf27c5b1a",
+        "artist_name": "Fleetwood Mac",
+        "listen_count": 1398846
+      },
+      {
+        "artist_mbid": "6f1a58bf-9b1b-49cf-a44a-6cefad7ae04f",
+        "artist_name": "Dua Lipa",
+        "listen_count": 1397014
+      },
+      {
+        "artist_mbid": "b2d122f9-eadb-4930-a196-8f221eeb0c66",
+        "artist_name": "Rammstein",
+        "listen_count": 1393407
+      }
+    ],
+    "count": 50,
+    "from_ts": 1009843200,
+    "last_updated": 1792921533,
+    "offset": 0,
+    "range": "all_time",
+    "to_ts": 1792889532,
+    "total_artist_count": 12018095
+  }
+}
