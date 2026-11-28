@@ -13,7 +13,7 @@ import { resultCacheKey, withResultCache } from '../core/resultCache.js';
 import { assertEnabled, KillSwitchError, type ServiceCounter } from '../core/runtimeConfig.js';
 
 /**
- * 재생목록 미리 만들기 (SPEC 4.3b, T44, D-056). 미리 계산(03:30) 뒤 03:45.
+ * 재생목록 미리 만들기 (SPEC 4.3b, T44, D-056). 미리 계산(03:35) 뒤 03:45.
  *
  * - 대상: 최근 30일 서로 다른 3명 이상이 찾은 기준 곡, 사람 수 많은 순, 하룻밤 최대 50곡.
  * - 기본 조합(10곡, 조건 없음)을 실제로 요청된 화면 언어마다 만들어 저장된 결과(resultCache, 7일)에 채운다.

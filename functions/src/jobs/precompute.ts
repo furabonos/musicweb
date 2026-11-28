@@ -11,7 +11,7 @@ import { firestoreTallyReader } from '../core/requestTally.js';
 import { computeArtistVectors, type VectorPorts } from '../core/vectors.js';
 
 /**
- * 비슷한 아티스트·숫자 묶음 미리 계산 (SPEC 3.3·4.3, T29, D-040·D-046). 매일 03:30(태평양), 수집(03:00) 뒤.
+ * 비슷한 아티스트·숫자 묶음 미리 계산 (SPEC 3.3·4.3, T29, D-040·D-046). 매일 03:35(태평양), 수집(03:00~03:30, T47) 뒤.
  * - 대상: 최근 조회된 아티스트 몇 명(artistVectors.lastRequestedAt 최근 순) 다음, 가장 오래 계산 안 된 아티스트 순
  *   (artistVectors.computedAt 오름차순, 한 번도 안 한 것(null)이 맨 앞). 돌아가며 모두에게 차례가 온다.
  *   artistVectors 문서는 요청(touchRequested)과 수집(곡이 늘면 songsChangedAt)이 만든다.

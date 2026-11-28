@@ -42,9 +42,19 @@ import { createListenBrainz } from '../adapters/listenbrainz.js';
 import { enterSavingMode, readSavingMode } from '../core/savingMode.js';
 
 /**
+ * 밤 수집 실행 시간 (T47, D-058). 새 영상마다 MusicBrainz 검색 1회(초당 1회)라 시간이 병목이다.
+ * 예약 함수 최대 1,800초까지 쓴다. 배포 도구가 Cloud Scheduler 응답 대기 시간도 같은 값으로 맞춘다(최대 1,800초).
+ * 마감은 60초 앞: 그 뒤에는 새 영상을 시작하지 않고 처리한 데까지 저장한다.
+ */
+export const INGEST_TIMEOUT_SECONDS = 1800;
+export const INGEST_DEADLINE_MS = (INGEST_TIMEOUT_SECONDS - 60) * 1000;
+
+/**
  * 예약 작업 (SPEC 4.4). 태평양 시간 기준, YouTube 할당 초기화(자정) 뒤에 차례로 돈다:
- *   01:00 재확인(refresh) → 02:00 정리(purge) → 03:00 수집(ingest).
+ *   01:00 재확인(refresh) → 02:00 정리(purge) → 02:45 다시 찾기 → 03:00 수집(ingest, 30분)
+ *   → 03:35 미리 계산 → 03:45 미리 만들기.
  *   재확인이 먼저 돌아야 확인된 연결이 정리에서 지워지지 않는다.
+ *   음악 데이터를 쓰는 작업(다시 찾기·수집·미리 계산·미리 만들기)은 시간이 겹치지 않게 둔다(schedules.test.ts).
  * - 인스턴스 1개: 음악 데이터 출처별 초당 1회 줄이 인스턴스 안에서만 공유되기 때문(D-024).
  * - 애매한 연결의 AI 판정(judge)은 T13에서 연결했다. AI가 실패하면 그 실행 동안 pending_ai로 남긴다.
  */
@@ -53,13 +63,12 @@ export const ingestNightly = onSchedule(
     schedule: 'every day 03:00',
     timeZone: 'America/Los_Angeles',
     maxInstances: 1,
-    timeoutSeconds: 540,
+    timeoutSeconds: INGEST_TIMEOUT_SECONDS,
     retryCount: 0,
     secrets: [secrets.YOUTUBE_API_KEY, secrets.ACTOR_HASH_KEY, secrets.ANTHROPIC_API_KEY],
   },
   async () => {
-    // 제한 시간(540초)보다 60초 앞에서 멈추고 처리한 데까지 저장한다.
-    const deadlineMs = Date.now() + 480_000;
+    const deadlineMs = Date.now() + INGEST_DEADLINE_MS;
     const db = getFirestore();
     const events = firestoreEventSink(db, secrets.ACTOR_HASH_KEY.value());
     const music = { events, budget: firestoreCallBudget(db), contact: MB_CONTACT.value() };
@@ -256,12 +265,12 @@ export const metricsNightly = onSchedule(
 );
 
 /**
- * 비슷한 아티스트·숫자 묶음 미리 계산 (T29, D-046). 03:30, 수집(03:00) 뒤. 최근 조회 순 + 수집 대상.
+ * 비슷한 아티스트·숫자 묶음 미리 계산 (T29, D-046). 03:35, 수집(03:00~03:30, T47) 뒤. 최근 조회 순 + 수집 대상.
  * 인스턴스 1개: 음악 데이터 초당 1회 줄(D-024). 제한 시간 60초 앞에서 멈추고 다음 밤에 이어 한다.
  */
 export const precomputeNightly = onSchedule(
   {
-    schedule: 'every day 03:30',
+    schedule: 'every day 03:35',
     timeZone: 'America/Los_Angeles',
     maxInstances: 1,
     timeoutSeconds: 540,
@@ -338,7 +347,7 @@ export const retryFailedSeedsNightly = onSchedule(
 );
 
 /**
- * 재생목록 미리 만들기 (T44, D-056). 03:45, 미리 계산(03:30) 뒤. 인스턴스 1개: 음악 데이터 초당 1회 줄(D-024).
+ * 재생목록 미리 만들기 (T44, D-056). 03:45, 미리 계산(03:35~03:44) 뒤. 인스턴스 1개: 음악 데이터 초당 1회 줄(D-024).
  * 추천은 만들기 함수와 같은 부품으로 조립하되, YouTube 검색은 끄고(밤 작업이 사용자 검색 몫을 쓰지 않게)
  * AI는 밤 AI 몫($0.30) 안에서만 쓴다. 설정을 못 읽으면 미리 계산한 방식으로.
  */

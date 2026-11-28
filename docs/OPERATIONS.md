@@ -143,6 +143,7 @@
      - 관리자 아닌 계정은 만들기 거부(D-015)
      - 실제 YouTube 플레이어로 재생·다음 곡·오류 건너뛰기(D-032)
    - 다음 날: 야간 작업 결과가 운영 일지에 남았는지, `linkHealthNightly` 결과
+   - Cloud Scheduler 콘솔에서 `ingestNightly` 작업의 응답 대기 시간(attempt deadline)이 30분(1800초)인지(T47, D-058)
 9. **GitHub 배포**(`.github/workflows/deploy.yml`): 지금은 손으로만 돌고, main에서만 돈다.
    - 저장소 Settings → Environments에서 `production`을 만들고 "Required reviewers"(관리자)와 "Deployment branches: main"을 건다.
    - `FIREBASE_SERVICE_ACCOUNT`, `WEB_ENV_PRODUCTION`, `FUNCTIONS_ENV`는 **그 환경의 Secrets에만** 넣는다. 저장소 Secrets에 넣으면 다른 워크플로·같은 저장소 PR 실행이 읽을 수 있다.
