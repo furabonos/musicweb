@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_STARTER_ARTISTS } from '../core/adminOps.js';
 import starter from './starter-artists.json' with { type: 'json' };
 
 /**
@@ -34,6 +35,11 @@ describe('처음 아티스트 목록 파일', () => {
     expect(count('ko')).toBeGreaterThanOrEqual(70);
     expect(count('ko')).toBeLessThanOrEqual(120);
     expect(count('global')).toBe(100);
+  });
+
+  it(`관리자 "처음 목록 넣기"가 한 번에 넣을 수 있는 수(${MAX_STARTER_ARTISTS}명) 안이다 (T46)`, () => {
+    // 한 트랜잭션 쓰기 500개 한도. 넘기려면 넣기를 여러 번으로 나누도록 adminOps.addStarterArtists를 고친다
+    expect(artists.length).toBeLessThanOrEqual(MAX_STARTER_ARTISTS);
   });
 
   it('YouTube 데이터(채널·영상 ID, YouTube 주소)가 없다 — 공개 저장소, 30일 규칙(D-057)', () => {

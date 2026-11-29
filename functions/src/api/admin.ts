@@ -14,6 +14,7 @@ import { fakeExternalEnabled } from '../config/runtimeEnv.js';
 import { ADMIN_EMAILS, optionalSecret, secrets } from '../config/secrets.js';
 import {
   addArtist,
+  addStarterArtists,
   adminOverview,
   setArtistStatus,
   setLinkStatus,
@@ -41,6 +42,7 @@ import {
 } from '../core/runtimeConfig.js';
 import { BudgetExceededError } from '../core/budget.js';
 import { handle } from './errors.js';
+import starter from '../data/starter-artists.json' with { type: 'json' };
 
 /**
  * 관리자 callable (SPEC 4.11, T06). 화면은 T22.
@@ -244,6 +246,8 @@ const addArtistInput = z.strictObject({
     .regex(/^UC[A-Za-z0-9_-]{22}$/)
     .optional(),
 });
+/** 처음 목록 넣기는 입력이 없다. 목록은 함수에 묶인 파일(SPEC 4.4a)만 쓴다 */
+const addStarterArtistsInput = z.strictObject({});
 const setArtistStatusInput = z.strictObject({
   id: z.string().regex(MBID),
   status: z.enum(['active', 'paused']),
@@ -353,6 +357,10 @@ export const admin = {
     await addArtist(db, uid, input);
     return { ok: true };
   }),
+  /** 처음 아티스트 목록 넣기 (SPEC 4.4a, T46). 넣은 수·건너뛴 수를 돌려준다 */
+  addStarterArtists: adminCall(addStarterArtistsInput, 'addStarterArtists', ({ db, uid }) =>
+    addStarterArtists(db, uid, starter.artists),
+  ),
   setArtistStatus: adminCall(
     setArtistStatusInput,
     'setArtistStatus',
