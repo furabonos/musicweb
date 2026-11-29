@@ -39,7 +39,9 @@ import { firestoreRecommendPorts } from '../core/recommendPorts.js';
 import { effectiveRecommendMode, readRuntimeConfig } from '../core/runtimeConfig.js';
 import { createLastfm } from '../adapters/lastfm.js';
 import { createListenBrainz } from '../adapters/listenbrainz.js';
+import { getAuth } from 'firebase-admin/auth';
 import { enterSavingMode, readSavingMode } from '../core/savingMode.js';
+import { deleteAuthUser } from '../core/account.js';
 
 /**
  * 밤 수집 실행 시간 (T47, D-058). 새 영상마다 MusicBrainz 검색 1회(초당 1회)라 시간이 병목이다.
@@ -132,6 +134,7 @@ export const purgeNightly = onSchedule(
       db,
       events: firestoreEventSink(db, secrets.ACTOR_HASH_KEY.value()),
       lastfmCache: firestoreLastfmCache(db),
+      deleteAuthUser: (uid) => deleteAuthUser(getAuth(), uid),
     });
   },
 );

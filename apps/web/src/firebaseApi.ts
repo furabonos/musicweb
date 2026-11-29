@@ -12,6 +12,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/
 import {
   ApiError,
   type AdminOverview,
+  type MyAccount,
   type CreateResult,
   type MusicwebApi,
   type OpenLinkMode,
@@ -101,6 +102,15 @@ export function createFirebaseApi(): MusicwebApi {
     siteConfig: () =>
       call<{ openLink: OpenLinkMode; savingMode?: boolean; noAi?: boolean }>('site-config', {}),
     status: () => call<StatusData>('status-get', {}),
+    me: () => call<MyAccount>('account-me', {}),
+    consent: async (version) => {
+      await call('account-consent', { version });
+    },
+    deleteAccount: async () => {
+      await call('account-deleteAccount', {});
+      // 서버가 로그인 계정을 지웠으므로 이 브라우저의 로그인도 끝낸다
+      await signOut(auth);
+    },
     adminOverview: () => call<AdminOverview>('admin-overview', {}),
     admin: (action, data) => call<unknown>(`admin-${action}`, data),
   };

@@ -4,6 +4,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_RUNTIME } from '../core/runtimeConfig.js';
 import starter from '../data/starter-artists.json' with { type: 'json' };
+import { agreeToTerms, allowNextCreate } from '../testing/emulator.js';
 
 // pnpm test:int: 에뮬레이터(auth, functions, firestore) 안에서 실제 callable을 HTTP로 부른다.
 // 관리자 목록은 tools/emulator-env.sh가 에뮬레이터에 넣는 ADMIN_EMAILS (admin@example.com).
@@ -44,6 +45,8 @@ async function googleSignIn(email: string, emailVerified = true) {
   );
   expect(res.ok).toBe(true);
   const body = (await res.json()) as { idToken: string; localId: string };
+  // 로그인 때 약관 동의를 받는다(T25)
+  await agreeToTerms(body.localId, db);
   return { token: body.idToken, uid: body.localId };
 }
 
@@ -68,6 +71,8 @@ interface CallResult {
 }
 
 async function call(name: string, data: unknown, token?: string): Promise<CallResult> {
+  // 한 시험 안의 여러 번 만들기가 10초 간격(T24)에 걸리지 않게
+  if (name === 'playlists-create') await allowNextCreate(db);
   const res = await fetch(`http://${functionsHost}/${projectId}/us-central1/${name}`, {
     method: 'POST',
     headers: {

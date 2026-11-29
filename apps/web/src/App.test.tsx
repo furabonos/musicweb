@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MusicService, PlayerEvents } from '@musicweb/shared';
+import { TERMS_VERSION, type MusicService, type PlayerEvents } from '@musicweb/shared';
 import {
   ApiError,
   type CreateResult,
   type MusicwebApi,
+  type MyAccount,
   type PlayableItem,
   type StatusData,
   type AdminOverview,
@@ -59,6 +60,16 @@ function fakeMusic() {
 
 let music = fakeMusic();
 
+const ME: MyAccount = {
+  playlists: [
+    { id: 'pl1', title: 'Doja — Central Cee', state: 'saved', songs: 10, createdAt: null },
+    { id: 'pl2', title: 'Karma Police — Radiohead', state: 'draft', songs: 8, createdAt: null },
+  ],
+  usage: { playlists: { used: 3, limit: 10 } },
+  resetAt: '2026-11-30T08:00:00.000Z',
+  consented: true,
+};
+
 function fakeApi(over: Partial<MusicwebApi> = {}, signedIn = true) {
   music = fakeMusic();
   const api: MusicwebApi = {
@@ -83,6 +94,9 @@ function fakeApi(over: Partial<MusicwebApi> = {}, signedIn = true) {
       throw new Error('not used');
     }),
     admin: vi.fn(async () => ({})),
+    me: vi.fn(async () => ME),
+    consent: vi.fn(async () => {}),
+    deleteAccount: vi.fn(async () => {}),
     createFromSong: vi.fn(async () => ok([1, 2, 3].map((n) => item(n)))),
     explain: vi.fn(async () => ({ 'song-1': 'Detail one', 'song-2': 'Detail <b>two</b>' })),
     suggest: vi.fn(async (q: string) =>
@@ -322,6 +336,9 @@ describe('플레이어 정리', () => {
         throw new Error('not used');
       },
       admin: async () => ({}),
+      me: async () => ME,
+      consent: async () => {},
+      deleteAccount: async () => {},
       createFromSong: async () => ok([item(1)]),
       suggest: async () => [],
       explain: async () => ({}),
@@ -511,6 +528,8 @@ describe('관리자 화면 /admin (T22)', () => {
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
       adminOverview: vi.fn(async () => overview),
       admin: vi.fn(async () => ({})),
+      // 약관 동의 여부(T25)는 모든 화면에서 읽는다
+      me: vi.fn(async () => ME),
       ...over,
     } as unknown as MusicwebApi;
     render(
@@ -573,6 +592,28 @@ describe('관리자 화면 /admin (T22)', () => {
 });
 
 describe('곡 고르기 (T33)', () => {
+  it('찾은 곡이 0건이면 검색창에 문장으로 적으라는 안내, 곡이 나오거나 찾기에 실패하면 안내 없음', async () => {
+    const suggest = vi.fn(async (q: string) => {
+      if (q === 'boom') throw new Error('down');
+      return q.toLowerCase().startsWith('do')
+        ? [{ songId: 's-doja', artist: 'Central Cee', title: 'Doja', releaseYear: 2022 }]
+        : [];
+    });
+    fakeApi({ suggest });
+    const box = screen.getByRole('combobox', { name: 'Song or artist' });
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    expect((await screen.findByRole('status')).textContent).toBe(
+      "Not in our song list yet. Describe it in the box below (for example “songs like Doja by Central Cee”) and we'll look it up.",
+    );
+    fireEvent.change(box, { target: { value: 'Doj' } });
+    await screen.findByRole('option', { name: /Doja/ });
+    expect(screen.queryByText(/Not in our song list yet/)).toBeNull();
+    fireEvent.change(box, { target: { value: 'boom' } });
+    await waitFor(() => expect(suggest).toHaveBeenCalledWith('boom'));
+    await act(async () => {});
+    expect(screen.queryByText(/Not in our song list yet/)).toBeNull();
+  });
+
   it('곡 찾기 → 고르기 → 곡 수 15 → 라이브 → 만들기: 해석 없이 곡 ID로 부른다', async () => {
     const api = fakeApi();
     fireEvent.change(screen.getByRole('combobox', { name: 'Song or artist' }), {
@@ -736,9 +777,12 @@ describe('위 메뉴 이동', () => {
     push.mockRestore();
   });
 
-  it('아직 없는 내 재생목록 메뉴는 보이지 않는다(T24)', () => {
+  it('내 재생목록 메뉴는 로그인했을 때만 보인다(T24)', () => {
+    fakeApi({}, false);
+    expect(screen.queryByRole('link', { name: 'My sets' })).toBeNull();
+    cleanup();
     fakeApi();
-    expect(screen.queryByRole('link', { name: 'My playlists' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'My sets' })).toBeTruthy();
   });
 
   it('로그인 상태를 받기 전에는 로그인 버튼을 잠깐 보여 주지 않는다', () => {
@@ -753,5 +797,274 @@ describe('위 메뉴 이동', () => {
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     act(() => emit?.({ uid: 'u1' }));
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+  });
+});
+
+describe('로그인과 사용자별 한도 (T24)', () => {
+  it('로그인하면 첫 화면에 오늘 남은 횟수, 만들고 나면 다시 읽는다', async () => {
+    const api = fakeApi();
+    expect((await screen.findByTestId('limits-left')).textContent).toMatch(
+      /^7 of 10 sets left today · resets at /,
+    );
+    await ask();
+    await waitFor(() => expect(api.me).toHaveBeenCalledTimes(2));
+  });
+
+  it('로그인 안 했으면 남은 횟수를 부르지 않는다(만들기를 눌러도)', async () => {
+    const api = fakeApi({}, false);
+    await ask();
+    expect(api.me).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('limits-left')).toBeNull();
+  });
+
+  it('10초 안에 다시 만들면 기다리라는 안내', async () => {
+    fakeApi({
+      create: vi.fn(async () => {
+        throw new ApiError('resource-exhausted', { reason: 'tooFast' });
+      }),
+    });
+    await ask();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'One set every 10 seconds, please. Try again in a moment.',
+    );
+  });
+
+  it('한도에 닿으면 초기화 시각과 함께 안내', async () => {
+    fakeApi({
+      create: vi.fn(async () => {
+        throw new ApiError('resource-exhausted', {
+          reason: 'limit',
+          scope: 'user',
+          resetAt: '2026-11-30T08:00:00.000Z',
+        });
+      }),
+    });
+    await ask();
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /^You've reached today's limit\. It resets at .+\.$/,
+    );
+  });
+});
+
+describe('내 재생목록 /me (T24)', () => {
+  function showMe(over: Partial<MusicwebApi> = {}, signedIn = true) {
+    music = fakeMusic();
+    const api = {
+      onUser: (cb: (u: { uid: string } | null) => void) => {
+        cb(signedIn ? { uid: 'u1' } : null);
+        return () => {};
+      },
+      signIn: vi.fn(async () => {}),
+      signOut: vi.fn(async () => {}),
+      me: vi.fn(async () => ME),
+      deleteAccount: vi.fn(async () => {}),
+      // 삭제 뒤 첫 화면이 부르는 것
+      siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
+      suggest: vi.fn(async () => []),
+      ...over,
+    } as unknown as MusicwebApi;
+    render(
+      <I18nProvider>
+        <App api={api} music={music.service} path="/me" />
+      </I18nProvider>,
+    );
+    return api;
+  }
+
+  it('남은 횟수·재생목록(저장된 것만 공유 링크), 검색창은 없다', async () => {
+    showMe();
+    expect((await screen.findByTestId('me-left')).textContent).toMatch(/^7 of 10 sets left today/);
+    const link = screen.getByRole('link', { name: 'Doja — Central Cee' });
+    expect(link.getAttribute('href')).toBe('/p/pl1');
+    expect(screen.getByText('Karma Police — Radiohead')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Karma Police — Radiohead' })).toBeNull();
+    expect(screen.queryByLabelText('Describe the music you want')).toBeNull();
+  });
+
+  it('로그인 전에는 서버를 부르지 않고 로그인 안내', () => {
+    const api = showMe({}, false);
+    expect(api.me).not.toHaveBeenCalled();
+    expect(screen.getByRole('status').textContent).toBe('Sign in to see your sets.');
+  });
+
+  it('계정 삭제는 한 번 더 확인한 뒤에만 서버를 부르고, 끝나면 첫 화면으로', async () => {
+    const api = showMe();
+    await screen.findByTestId('me-left');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    expect(api.deleteAccount).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete everything' }));
+    });
+    expect(api.deleteAccount).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe('/');
+    window.history.pushState(null, '', '/');
+  });
+
+  it.each([
+    [{ reason: 'deletePending' }, 'within 7 days'],
+    [{}, 'please try again'],
+  ])(
+    '삭제 실패 안내: 서버가 지우다 멈췄으면 7일 안, 아무것도 못 지웠으면 다시 누르기 (%o)',
+    async (details, text) => {
+      showMe({
+        deleteAccount: vi.fn(async () => {
+          throw new ApiError('internal', details);
+        }),
+      });
+      await screen.findByTestId('me-left');
+      fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Yes, delete everything' }));
+      });
+      expect(screen.getByRole('alert').textContent).toContain(text);
+    },
+  );
+});
+
+describe('약관 동의 (T25, SPEC 4.12)', () => {
+  it('동의 전에는 위쪽에 안내가 뜨고 만들기를 부르지 않는다 → 동의하면 안내가 사라지고 만들 수 있다', async () => {
+    let consented = false;
+    const api = fakeApi({
+      me: vi.fn(async () => ({ ...ME, consented })),
+      consent: vi.fn(async () => {
+        consented = true;
+      }),
+    });
+    const banner = await screen.findByTestId('consent');
+    expect(banner.textContent).toContain('YouTube Terms of Service');
+    expect(
+      screen.getByRole('link', { name: 'YouTube Terms of Service' }).getAttribute('href'),
+    ).toBe('https://www.youtube.com/t/terms');
+    await ask();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Agree to the terms at the top of the page to make a set.',
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('consent-agree'));
+    });
+    expect(api.consent).toHaveBeenCalledWith(TERMS_VERSION);
+    await waitFor(() => expect(screen.queryByTestId('consent')).toBeNull());
+    await ask();
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('이미 동의했으면 안내가 없다, 로그인 안 했으면 안내도 없다', async () => {
+    fakeApi();
+    await screen.findByTestId('limits-left');
+    expect(screen.queryByTestId('consent')).toBeNull();
+    cleanup();
+    fakeApi({}, false);
+    expect(screen.queryByTestId('consent')).toBeNull();
+  });
+
+  it('동의 저장이 실패하면 다시 누르라는 안내, 서버가 동의 필요로 거부하면 동의 안내 문구', async () => {
+    fakeApi({
+      me: vi.fn(async () => ({ ...ME, consented: false })),
+      consent: vi.fn(async () => {
+        throw new ApiError('internal');
+      }),
+    });
+    const agree = await screen.findByTestId('consent-agree');
+    await act(async () => {
+      fireEvent.click(agree);
+    });
+    expect(screen.getByRole('alert').textContent).toBe(
+      "Couldn't save your agreement. Please try again.",
+    );
+    cleanup();
+
+    // 화면은 동의했다고 알았는데 서버가 거부(그사이 약관 판이 바뀜) → 위쪽 동의 안내가 뜬다
+    let consented = true;
+    fakeApi({
+      me: vi.fn(async () => ({ ...ME, consented })),
+      create: vi.fn(async () => {
+        consented = false;
+        throw new ApiError('failed-precondition', { reason: 'consentRequired' });
+      }),
+    });
+    await screen.findByTestId('limits-left');
+    expect(screen.queryByTestId('consent')).toBeNull();
+    await ask();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Agree to the terms at the top of the page to make a set.',
+    );
+    expect(await screen.findByTestId('consent')).toBeTruthy();
+  });
+
+  it('열어 둔 화면의 약관 판이 예전 것이면(termsChanged) 새로고침 안내', async () => {
+    fakeApi({
+      me: vi.fn(async () => ({ ...ME, consented: false })),
+      consent: vi.fn(async () => {
+        throw new ApiError('failed-precondition', { reason: 'termsChanged' });
+      }),
+    });
+    const agree = await screen.findByTestId('consent-agree');
+    await act(async () => {
+      fireEvent.click(agree);
+    });
+    expect(screen.getByRole('alert').textContent).toContain(
+      'The terms were just updated. Reload the page to read the new version.',
+    );
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+  });
+});
+
+describe('약관 화면과 하단 링크 (T25)', () => {
+  function showAt(path: string) {
+    music = fakeMusic();
+    const api = {
+      onUser: (cb: (u: null) => void) => {
+        cb(null);
+        return () => {};
+      },
+      siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
+      suggest: vi.fn(async () => []),
+      status: vi.fn(() => new Promise(() => {})),
+      getPlaylist: vi.fn(() => new Promise(() => {})),
+    } as unknown as MusicwebApi;
+    render(
+      <I18nProvider>
+        <App api={api} music={music.service} path={path} />
+      </I18nProvider>,
+    );
+  }
+
+  it.each(['/', '/status', '/me', '/admin', '/p/abc', '/privacy', '/terms'])(
+    '%s 하단에 개인정보 처리방침·이용약관 링크와 음악 데이터 출처',
+    (path) => {
+      showAt(path);
+      const footer = screen.getByRole('contentinfo');
+      const links = [...footer.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+      expect(links).toEqual(
+        expect.arrayContaining([
+          '/privacy',
+          '/terms',
+          'https://listenbrainz.org',
+          'https://musicbrainz.org',
+          'https://www.wikidata.org',
+          'https://www.last.fm',
+        ]),
+      );
+      expect(footer.textContent).toContain('not YouTube');
+    },
+  );
+
+  it('/privacy는 처방침, /terms는 약관을 화면 언어로 보여 주고, 하단 링크로 화면만 바뀐다', () => {
+    showAt('/privacy');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Privacy Policy');
+    expect(
+      screen.getAllByRole('link', { name: 'Google Privacy Policy' })[0]?.getAttribute('href'),
+    ).toBe('http://www.google.com/policies/privacy');
+    fireEvent.click(screen.getByRole('button', { name: '한국어' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('개인정보 처리방침');
+    fireEvent.click(screen.getByRole('link', { name: '이용약관' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('이용약관');
+    expect(window.location.pathname).toBe('/terms');
+    window.history.pushState(null, '', '/');
+    fireEvent.click(screen.getByRole('button', { name: 'EN' }));
   });
 });

@@ -104,3 +104,29 @@ test('관리자 화면', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Station control room' })).toBeVisible();
   await shot(page, '05-admin');
 });
+
+test('약관 동의 안내 (T25)', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page, 'listener@example.com', { agree: false });
+  await expect(page.getByTestId('consent')).toBeVisible();
+  await page.screenshot({ path: join(dir, '06-consent.png') });
+  await page.getByRole('button', { name: '한국어' }).click();
+  await page.screenshot({ path: join(dir, '06b-consent-ko.png') });
+});
+
+test('약관 화면 (T25)', async ({ page }) => {
+  await page.goto('/privacy');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await shot(page, '07-privacy');
+  await page.getByRole('button', { name: '한국어' }).click();
+  await page.goto('/terms');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('이용약관');
+  await shot(page, '08-terms-ko');
+});
+
+test('곡 고르기: 목록에 없음 안내', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('combobox', { name: 'Song or artist' }).fill('Nobody Knows This');
+  await expect(page.getByText(/^Not in our song list yet\./)).toBeVisible();
+  await page.screenshot({ path: join(dir, '09-picker-nomatch.png') });
+});

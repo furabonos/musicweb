@@ -29,6 +29,8 @@ const SERVER_ONLY = [
   'requestTally/song_s1',
   'failedSeedTally/h1',
   'requestTallySeen/h1',
+  // T24 계정 삭제 표시 (D-059): 본인도 읽지 못한다
+  'accountDeletions/alice',
 ];
 const collectionOf = (path: string) => path.split('/').slice(0, -1).join('/');
 const WHO = { alice: as.alice, admin: as.admin, anon: as.anon };

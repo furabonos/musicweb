@@ -36,7 +36,11 @@ export function toHttpsError(err: unknown): HttpsError {
           ? 'permission-denied'
           : err.reason === 'badPosition'
             ? 'invalid-argument'
-            : 'failed-precondition';
+            : err.reason === 'accountDeleted'
+              ? 'unauthenticated'
+              : err.reason === 'tooFast'
+                ? 'resource-exhausted'
+                : 'failed-precondition'; // consentRequired 등
     return new HttpsError(code, 'playlist request rejected', { reason: err.reason });
   }
   if (err instanceof AdminOpError) {

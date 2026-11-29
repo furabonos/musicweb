@@ -120,7 +120,7 @@ PC 웹만 지원한다(최소 너비 1024px 기준). 모바일 화면은 고려�
 ### 4.2 요청 해석
 
 - 입력 방식 두 가지 (D-040):
-  - **고르기 화면 (AI 없음)**: 곡 목록에서 곡을 검색해 고르고(이름 비교 키 앞부분 일치, 최대 10개 제안), 곡 수(5~30)와 조건 버튼(라이브·커버·리믹스)을 정한다. 해석 단계가 없다.
+  - **고르기 화면 (AI 없음)**: 곡 목록에서 곡을 검색해 고르고(이름 비교 키 앞부분 일치, 최대 10개 제안), 곡 수(5~30)와 조건 버튼(라이브·커버·리믹스)을 정한다. 해석 단계가 없다. 찾은 곡이 0건이면 "아직 목록에 없으니 아래 검색창에 문장으로 적어 달라"고 안내한다(검색창은 목록 밖의 곡도 음악 데이터에서 찾는다). 찾기가 실패했을 때는 이 안내를 띄우지 않는다.
   - **검색창 (편의 기능)**: 자연어 문장 또는 YouTube 주소(4.4 "목록에 없는 곡").
 - 검색창 처리 순서:
   1. **저장된 해석**: 정규화한 문장(공백·대소문자 정리)의 서버 비밀 해시로 `parseCache`를 찾는다. 문장 원문은 저장하지 않는다. 30일 보관.
@@ -341,6 +341,10 @@ PC 웹만 지원한다(최소 너비 1024px 기준). 모바일 화면은 고려�
   - 저장한 재생목록의 곡 조합은 누가 만들었는지 알 수 없게 횟수로만 모아 추천에 쓰며, 계정을 지워도 이 횟수는 남는다(4.3a)
   - 요청한 기준 곡·아티스트는 누가 찾았는지 알 수 없게 횟수로만 30일 모아 곡 목록 수집과 미리 만들기 순서에 쓰며, 계정을 지워도 이 횟수는 남는다(4.3b)
 - 처음 쓰기 전에 동의를 받는다(로그인 시). 모든 화면 하단에 링크를 둔다.
+  - 약관 판은 시행일(`TERMS_VERSION`)이다. 로그인했는데 지금 판에 동의하지 않았으면 모든 화면 위쪽에 동의 안내(동의·로그아웃)를 띄운다. 내용을 바꾸면 판을 바꾸고 다시 동의를 받는다.
+  - 서버는 지금 판에 동의한 사용자만 만들기를 받는다(`consentRequired`, 한도를 쓰기 전에 거부). 동의는 `account-consent`로 기록한다(D-060).
+  - 문의처는 공개 저장소의 GitHub 이슈다(이메일을 공개 문서에 넣지 않음).
+  - 같이 담긴 곡 집계(4.3a) 문구는 T40에서 더한다(아직 집계하지 않음).
 
 ### 4.13 화면 목록
 
@@ -384,10 +388,11 @@ PC 웹만 지원한다(최소 너비 1024px 기준). 모바일 화면은 고려�
 | `artists/{artistId}`                                | name, mbid, channelId, uploadsPlaylistId, ytVerifiedAt, status, lastSeenPublishedAt, lastScannedAt, failCount, addedBy(admin·queue·starter)                                                                                                                                                                                                 | 관리자                                    |
 | `playlists/{id}`                                    | ownerUid, title, seed, items[{songId, artist, title, reason}], include, locale, createdAt, state (영상 ID는 저장하지 않고 열 때 곡 목록에서 고름, D-031)                                                                                                                                                                                    | `saved`는 누구나, `draft`는 소유자        |
 | `playlists/{id}/private/request`                    | 검색 문장 원문, 해석 결과, 바꾸기용 예비 곡(spares)                                                                                                                                                                                                                                                                                         | 소유자만                                  |
-| `users/{uid}`                                       | createdAt, consentAt, blocked, exportTester                                                                                                                                                                                                                                                                                                 | 본인                                      |
+| `users/{uid}`                                       | createdAt, consentAt·consentVersion(동의한 약관 판, T25), blocked, exportTester, lastCreateAt(10초 간격, T24)                                                                                                                                                                                                                               | 본인                                      |
 | `users/{uid}/usage/{yyyy-mm-dd}`                    | playlists, searches, exports, links, explains                                                                                                                                                                                                                                                                                               | 본인                                      |
 | `ytExports/{id}`                                    | ownerUid, youtubePlaylistId, itemCount, createdAt (이 앱이 만든 YouTube 재생목록 목록, 30일 뒤 삭제 D-028)                                                                                                                                                                                                                                  | 본인                                      |
 | `secrets_oauth/{uid}`                               | 암호화한 YouTube 연결 정보                                                                                                                                                                                                                                                                                                                  | **없음** (서버만)                         |
+| `accountDeletions/{uid}`                            | 계정 삭제 표시(requestedAt). 삭제가 끝나면 지움, 남은 것은 밤 정리가 다시 지움(T24, D-059)                                                                                                                                                                                                                                                  | **없음** (서버만)                         |
 | `usage/{yyyy-mm-dd}`                                | ytUnits, ytSearchSeed, ytSearchCandidate(ytSearchUser를 둘로 나눔), ytSearchJob, aiCostMicroUsd, prewarmAiMicroUsd(밤 미리 만들기 AI, D-056), exports, autoIssues, autoFixes, musicDataCalls, linkChecks, githubCalls (D-020, D-024, D-033, D-037)                                                                                          | 관리자                                    |
 | `usage/{yyyy-mm-dd}/reservations/{id}`              | 예약 기록(uid는 정산 후 지움), service, user, settled                                                                                                                                                                                                                                                                                       | 없음 (서버만)                             |
 | `config/runtime`                                    | killSwitches{create, ingest, autoIssue}, limits{...}, recommendMode(`ai`(기본, D-052)·`precomputed`, D-047. 키 없음·절약 모드면 미리 계산), youtubeOpenLink(direct·fallback, D-033), savingMode{active, since, reason}(서버가 자동으로 씀, 3.4)                                                                                             | 누구나(안내 문구용), 쓰기는 관리자 함수만 |

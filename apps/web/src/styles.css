@@ -490,6 +490,61 @@ h4 {
   color: var(--error-text);
 }
 
+/* 곡 고르기: 목록에 없음 안내 */
+.picker-nomatch {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+/* 약관 동의 안내 (T25) */
+.consent {
+  padding-top: 8px;
+}
+.consent .notice {
+  display: block;
+}
+.consent p {
+  margin: 8px 0 0;
+}
+.consent-links {
+  display: flex;
+  gap: 16px;
+}
+.consent-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+.consent-error {
+  color: var(--error-text);
+}
+
+/* 약관 화면 /privacy, /terms (T25) */
+.legal h1 {
+  font-size: 28px;
+  margin: 0 0 6px;
+}
+.legal h2 {
+  font-size: 18px;
+  margin: 28px 0 8px;
+}
+.legal p,
+.legal li {
+  color: var(--text-2);
+  line-height: 1.6;
+}
+.legal ul {
+  padding-left: 22px;
+}
+.legal li {
+  margin-bottom: 6px;
+}
+.legal-effective {
+  color: var(--muted);
+  font-size: 14px;
+}
+
 /* 아래쪽 */
 .footer {
   border-top: 1px solid var(--border);
@@ -502,7 +557,7 @@ h4 {
   padding-top: 24px;
   padding-bottom: 24px;
 }
-.footer span {
+.footer-data {
   flex-grow: 1;
 }
 .footer a {
@@ -609,6 +664,34 @@ a.btn-ghost {
 .status-list a,
 .ops-log a {
   color: var(--accent);
+}
+/* 오늘 남은 만들기 횟수 (T24) */
+.limits-left {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+/* 내 재생목록 /me (T24) */
+.me-playlists {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.me-playlists li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.me-playlists li:first-child {
+  border-top: 0;
+}
+.me-meta {
+  font-size: 13px;
+  color: var(--faint);
 }
 .status-empty {
   color: var(--faint);

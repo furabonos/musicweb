@@ -139,6 +139,21 @@ export interface SignedInUser {
   uid: string;
 }
 
+/** 내 정보 `/me` (T24). 서버 `account-me` 응답 모양 */
+export interface MyAccount {
+  playlists: {
+    id: string;
+    title: string;
+    state: 'draft' | 'saved';
+    songs: number;
+    createdAt: string | null;
+  }[];
+  usage: { playlists: { used: number; limit: number } };
+  resetAt: string;
+  /** 지금 판의 약관에 동의했는지(T25) */
+  consented: boolean;
+}
+
 export interface MusicwebApi {
   /** 로그인 상태가 바뀔 때마다 부른다. 돌려준 함수로 구독을 끊는다. */
   onUser(cb: (user: SignedInUser | null) => void): () => void;
@@ -166,6 +181,12 @@ export interface MusicwebApi {
   siteConfig(): Promise<{ openLink: OpenLinkMode; savingMode?: boolean; noAi?: boolean }>;
   /** 공개 현황판 수치와 운영 일지 (로그인 불필요) */
   status(): Promise<StatusData>;
+  /** 내 재생목록·오늘 남은 만들기 횟수(T24). 로그인 필요 */
+  me(): Promise<MyAccount>;
+  /** 약관 동의(T25). 화면이 보여 준 판(TERMS_VERSION)을 보낸다 */
+  consent(version: string): Promise<void>;
+  /** 계정과 데이터 삭제(T24). 끝나면 로그인 계정도 없다 */
+  deleteAccount(): Promise<void>;
   /** 관리자 화면 한눈에 보기. 관리자가 아니면 ApiError('permission-denied') */
   adminOverview(): Promise<AdminOverview>;
   /** 관리자 변경. 서버가 관리자 확인·감사 기록을 한다 */

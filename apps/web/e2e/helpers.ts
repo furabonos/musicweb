@@ -9,8 +9,11 @@ export async function resetCatalog() {
   await seedDemoCatalog();
 }
 
-/** 에뮬레이터 모드 화면에만 있는 로그인 도우미로 Google 로그인을 흉내 낸다. */
-export async function signIn(page: Page, email = ADMIN) {
+/**
+ * 에뮬레이터 모드 화면에만 있는 로그인 도우미로 Google 로그인을 흉내 낸다.
+ * 로그인하면 약관 동의 안내가 뜨므로(T25) 기본으로 "동의" 버튼까지 누른다. 동의 전 상태를 볼 때만 `agree: false`.
+ */
+export async function signIn(page: Page, email = ADMIN, { agree = true } = {}) {
   await page.waitForFunction(() => '__musicwebE2E' in window);
   await page.evaluate(
     (e) =>
@@ -19,6 +22,10 @@ export async function signIn(page: Page, email = ADMIN) {
       ).__musicwebE2E.signIn(e),
     email,
   );
+  if (agree) {
+    await page.getByTestId('consent-agree').click();
+    await expect(page.getByTestId('consent')).toHaveCount(0);
+  }
 }
 
 export async function ask(page: Page, text: string, submitName: string, inputLabel: string) {

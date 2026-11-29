@@ -230,6 +230,7 @@ describe('재확인 실패 → 추천 제외 → 30일 정리', () => {
       db,
       events: memoryEvents().sink,
       lastfmCache: firestoreLastfmCache(db),
+      deleteAuthUser: async () => {},
       now: () => later,
     });
     const stale = await db

@@ -266,6 +266,7 @@ export default tseslint.config(
       'functions/src/config/**',
       'functions/src/adapters/**',
       'functions/src/jobs/purge.ts',
+      'functions/src/core/userExports.ts',
       'functions/src/api/callable.ts',
       ...FUNCTIONS_TEST_FILES,
     ],
@@ -280,6 +281,12 @@ export default tseslint.config(
     // 30일 정리(T11, D-028)는 만든 지 30일 지난 ytExports 기록을 지운다. 예외는 이 파일 전체에 걸리므로
     // 지우기 말고 쓰기를 넣지 않는다(리뷰로 확인). 다른 금지(process·네트워크·YouTube 쓰기)는 그대로다.
     files: ['functions/src/jobs/purge.ts'],
+    rules: functionsRules({ process: true, network: true, ytExports: 'allow' }),
+  },
+  {
+    // 계정 삭제(T24, SPEC 4.7)는 그 사용자의 ytExports 기록을 지운다. 지우기 몇 줄만 이 파일에 두고 예외로 한다.
+    // purge.ts와 같은 조건: 지우기만, 쓰기는 넣지 않는다
+    files: ['functions/src/core/userExports.ts'],
     rules: functionsRules({ process: true, network: true, ytExports: 'allow' }),
   },
   {

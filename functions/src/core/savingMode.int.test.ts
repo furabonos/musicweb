@@ -6,6 +6,7 @@ import {
   DAY_MS,
   emulatorDb,
   googleSignIn,
+  allowNextCreate,
 } from '../testing/emulator.js';
 import { seedDemoCatalog } from '../testing/demoCatalog.js';
 import { memoryEvents } from '../testing/music.js';
@@ -56,6 +57,7 @@ describe('절약 모드', () => {
     // 추천 단계 대체 기록을 새로 남기지 않으며, 결과는 미리 계산 키로 저장된다. 일지도 더 쓰지 않는다
     const fallbacksBefore = (await db.collection('events').where('type', '==', 'ai_fallback').get())
       .size;
+    await allowNextCreate(db);
     const again = await callFunction('playlists-create', input, token);
     expect((again.result as { ok: boolean }).ok).toBe(true);
     expect(await logs()).toHaveLength(1);

@@ -17,6 +17,7 @@ const purge = (extra: Partial<Parameters<typeof runPurge>[0]> = {}) => {
       db,
       events: ev.sink,
       lastfmCache: firestoreLastfmCache(db),
+      deleteAuthUser: async () => {},
       now: () => NOW,
       ...extra,
     }),

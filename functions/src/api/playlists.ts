@@ -12,7 +12,6 @@ import { createWikidata } from '../adapters/wikidata.js';
 import { createYouTubeRead, firestoreYtBudget } from '../adapters/youtube-read.js';
 import { fakeExternalEnabled } from '../config/runtimeEnv.js';
 import { MB_CONTACT, optionalSecret, secrets } from '../config/secrets.js';
-import type { CallerAuth } from '../core/auth.js';
 import type { EventSink } from '../core/events.js';
 import { enqueueArtist } from '../core/ingestQueue.js';
 import { firestoreParseCache } from '../core/parseCache.js';
@@ -40,14 +39,13 @@ import {
 import { recommend, type RecommendPorts } from '../core/recommend.js';
 import { firestoreRecommendPorts } from '../core/recommendPorts.js';
 import { fakeLlm, fakeMusicAndYt } from '../dev/fakeWorld.js';
-import { requireAdmin } from './admin.js';
 import { handle } from './errors.js';
 import { isPickable } from './songs.js';
 import { callableEventSink, serverHashKey } from './eventSink.js';
 
 /**
  * 재생목록 callable (SPEC 1.3, 4.3, T14, D-031).
- * - 만들기는 로그인 기능(T24) 전까지 관리자만(D-015).
+ * - 만들기는 로그인 필수(SPEC 4.7, T24). 처음엔 관리자만이었다(D-015, T24에서 해제).
  * - 만들기는 인스턴스 1개: 음악 데이터 출처별 초당 1회 줄이 인스턴스 안에서만 공유되고(D-024),
  *   조회로 찾은 연결 저장의 "이미 연결된 영상" 확인이 동시에 돌지 않게 하기 위함(D-030). 동시 요청은 줄을 선다.
  * - 에뮬레이터의 가짜 프로젝트에서는 가짜 AI·음악 데이터·YouTube를 쓴다(config/runtimeEnv.ts).
@@ -198,9 +196,8 @@ export const playlists = {
     },
     (req) =>
       handle(async () => {
-        requireUid(req.auth);
-        // D-015: 로그인 기능(T24) 전까지 만들기는 관리자만
-        const uid = await requireAdmin(req.auth as CallerAuth | undefined);
+        // 로그인한 사람 누구나(T24, D-015 해제). 차단 계정·한도·10초 간격은 createPlaylist가 막는다
+        const uid = requireUid(req.auth);
         const raw = parseInput(createInput, req.data);
         const db = getFirestore();
         const picked = 'seedSongId' in raw ? await pickedRequest(db, raw) : null;

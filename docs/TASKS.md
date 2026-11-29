@@ -495,7 +495,7 @@
     - App Check 토큰 없는 callable 호출이 거부됨(스모크 스크립트 `tools/smoke.ts`)
     - 관리자 아닌 계정은 만들기 거부(D-015)
 
-- [ ] **T24 Google 로그인과 사용자별 한도** — SPEC 4.7
+- [x] **T24 Google 로그인과 사용자별 한도** — SPEC 4.7
   - 의존: T23
   - 산출물:
     - Google 로그인 UI, 만들기 로그인 필수, 한도 안내(남은 횟수·초기화 시각)
@@ -508,7 +508,7 @@
     - integration `functions/src/api/account.int.test.ts` — 계정 삭제 후 그 사용자의 재생목록·비공개 문서·사용량·`secrets_oauth`·정산 안 된 예약(`usage/*/reservations`의 uid)이 0건
     - e2e `apps/web/e2e/auth.spec.ts`(Auth 에뮬레이터) — 로그아웃 상태에서 만들기 누르면 로그인 안내, 로그인 후 만들기, 한도 도달 안내 문구
 
-- [ ] **T25 약관과 동의** — SPEC 4.12 / 스킬 `youtube-policy`, `music-data-terms`
+- [x] **T25 약관과 동의** — SPEC 4.12 / 스킬 `youtube-policy`, `music-data-terms`
   - 의존: T24
   - 산출물: `/privacy`, `/terms`(한·영), 로그인 시 동의(`consentAt`), 모든 화면 하단 링크, 음악 데이터 출처 표시
   - 완료 기준:
