@@ -3,6 +3,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_RUNTIME } from '../core/runtimeConfig.js';
+import starter from '../data/starter-artists.json' with { type: 'json' };
 
 // pnpm test:int: 에뮬레이터(auth, functions, firestore) 안에서 실제 callable을 HTTP로 부른다.
 // 관리자 목록은 tools/emulator-env.sh가 에뮬레이터에 넣는 ADMIN_EMAILS (admin@example.com).
@@ -92,6 +93,7 @@ describe('관리자 callable: 권한', () => {
     ['admin-setLimits', { user: { playlists: 1 } }],
     ['admin-syncUserClaims', { uid: 'someone' }],
     ['admin-addArtist', { mbid: ARTIST, name: 'Central Cee' }],
+    ['admin-addStarterArtists', {}],
     ['admin-setArtistStatus', { id: ARTIST, status: 'paused' }],
     ['admin-setLinkStatus', { songId: 'song1', videoId: 'aaaaaaaaaaa', status: 'blocked' }],
     ['admin-setUserBlocked', { email: 'x@example.com', value: true }],
@@ -583,5 +585,104 @@ describe('관리자 화면 기능 (T22): 바꾸면 adminAudit·운영 일지·ad
     expect((await call('admin-runJob', { job: 'ingest' }, token)).error?.status).toBe(
       'INVALID_ARGUMENT',
     );
+  });
+});
+
+describe('처음 아티스트 목록 넣기 (T46, SPEC 4.4a)', () => {
+  const total = starter.artists.length;
+  const [first, second, third] = starter.artists;
+  const artistDocs = async () => (await db.collection('artists').get()).docs;
+
+  it('처음 누르면 목록 수만큼 들어가고, 다시 누르면 0개 추가·전부 건너뜀', async () => {
+    const { token } = await googleSignIn(ADMIN);
+    const r1 = await call('admin-addStarterArtists', {}, token);
+    expect(r1.error).toBeUndefined();
+    expect(r1.result).toEqual({ added: total, skipped: 0 });
+    const docs = await artistDocs();
+    expect(docs).toHaveLength(total);
+    const one = docs.find((d) => d.id === first?.mbid)?.data();
+    // 대기열에서 옮길 때와 같은 모양: 채널은 밤 수집이 찾고, lastScannedAt null이라 줄 맨 앞(D-028)
+    expect(one).toEqual({
+      name: first?.name,
+      mbid: first?.mbid,
+      status: 'active',
+      channelId: null,
+      uploadsPlaylistId: null,
+      lastSeenPublishedAt: null,
+      lastScannedAt: null,
+      failCount: 0,
+      ytVerifiedAt: null,
+      addedBy: 'starter',
+    });
+
+    const r2 = await call('admin-addStarterArtists', {}, token);
+    expect(r2.result).toEqual({ added: 0, skipped: total });
+    expect(await artistDocs()).toHaveLength(total);
+  });
+
+  it('이미 있던 아티스트(관리자 추가·대기열)는 그대로 두고 건너뜀', async () => {
+    if (!first || !second || !third) throw new Error('목록이 3명보다 적습니다');
+    const { token } = await googleSignIn(ADMIN);
+    expect(
+      (await call('admin-addArtist', { mbid: first.mbid, name: 'Admin Name' }, token)).error,
+    ).toBeUndefined();
+    await db.doc(`artists/${second.mbid}`).set({ name: second.name, status: 'paused' });
+    await db
+      .doc(`ingestQueue/${third.mbid}`)
+      .set({ mbid: third.mbid, name: third.name, queuedAt: new Date() });
+
+    const r = await call('admin-addStarterArtists', {}, token);
+    expect(r.result).toEqual({ added: total - 3, skipped: 3 });
+    expect((await db.doc(`artists/${first.mbid}`).get()).data()).toMatchObject({
+      name: 'Admin Name',
+      addedBy: 'admin',
+    });
+    // 관리자가 뺀(paused) 아티스트를 다시 켜지 않는다
+    expect((await db.doc(`artists/${second.mbid}`).get()).data()).toEqual({
+      name: second.name,
+      status: 'paused',
+    });
+    // 대기열 아티스트는 대기열에 그대로(밤 수집이 순서대로 옮김)
+    expect((await db.doc(`artists/${third.mbid}`).get()).exists).toBe(false);
+    expect((await db.doc(`ingestQueue/${third.mbid}`).get()).exists).toBe(true);
+  });
+
+  it('관리자가 아니면 거부하고 아무것도 넣지 않는다', async () => {
+    const { token } = await googleSignIn('someone@example.com');
+    expect((await call('admin-addStarterArtists', {}, token)).error?.status).toBe(
+      'PERMISSION_DENIED',
+    );
+    expect((await call('admin-addStarterArtists', {})).error?.status).toBe('PERMISSION_DENIED');
+    expect(await artistDocs()).toHaveLength(0);
+  });
+
+  it('입력을 주면 invalid-argument (목록은 함수에 묶인 파일만 씀)', async () => {
+    const { token } = await googleSignIn(ADMIN);
+    const r = await call(
+      'admin-addStarterArtists',
+      { artists: [{ mbid: ARTIST, name: 'x' }] },
+      token,
+    );
+    expect(r.error?.status).toBe('INVALID_ARGUMENT');
+    expect(await artistDocs()).toHaveLength(0);
+  });
+
+  it('감사 기록·운영 일지·admin_change 이벤트가 한 건씩, 일지에 아티스트 이름 없음', async () => {
+    const { token } = await googleSignIn(ADMIN);
+    await call('admin-addStarterArtists', {}, token);
+    const a = await audits();
+    expect(a).toHaveLength(1);
+    expect(a[0]).toMatchObject({
+      action: 'addStarterArtists',
+      before: null,
+      after: { added: total, skipped: 0 },
+    });
+    expect(a[0]?.adminUid).toEqual(expect.any(String));
+    const log = await opsLogs();
+    expect(log).toHaveLength(1);
+    expect(log[0]?.kind).toBe('admin_change');
+    expect(log[0]?.message).toBe(`Admin added the starter artist list: ${total} added, 0 skipped.`);
+    const events = await db.collection('events').where('type', '==', 'admin_change').get();
+    expect(events.docs.map((d) => d.get('attrs.action'))).toEqual(['addStarterArtists']);
   });
 });

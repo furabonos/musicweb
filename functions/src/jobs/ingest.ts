@@ -38,8 +38,8 @@ import { readArtistPeople } from '../core/requestTally.js';
 
 export const MAX_FAILS = 3;
 export const DEFAULT_LIMITS = {
-  /** 한 번에 도는 아티스트 수 */
-  maxArtists: 20,
+  /** 한 번에 도는 아티스트 수(T47). 30명×새 영상 60개면 곡 검색이 약 1,800번(초당 1회)이라 30분을 조금 넘을 수 있다. 넘으면 마감에서 멈추고 다음 차례에 이어 한다 */
+  maxArtists: 30,
   /** 아티스트당 업로드 목록 쪽 수(쪽당 50개) */
   maxPages: 4,
   /** 아티스트당 곡을 찾아볼 새 영상 수(MusicBrainz 검색 1회씩, 초당 1회) */

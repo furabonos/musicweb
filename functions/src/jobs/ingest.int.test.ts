@@ -318,6 +318,32 @@ describe('수집 작업 (에뮬레이터, 가짜 YouTube·음악 데이터)', ()
     expect(logs.some((m) => m.includes('stopped: deadline'))).toBe(true);
   });
 
+  it('마감으로 멈춘 다음 실행이 남은 영상을 마무리한다 (T47)', async () => {
+    await seedArtists();
+    const first = setup();
+    let ticks = 0;
+    await runIngest({ ...first.deps, deadlineMs: 1, clock: () => ticks++ });
+    const before = (await db.doc(`artists/${RADIOHEAD.mbid}`).get()).get('lastSeenPublishedAt');
+    expect(before).toBe('2024-01-10T12:00:00Z');
+    const linked = Object.keys(await links(KARMA_MBID));
+
+    // 마감 없이 다시 돌면 이미 본 영상은 건너뛰고 남은 영상을 처리해 기준 시각이 앞으로 간다
+    const second = setup();
+    expect(await runIngest(second.deps)).toMatchObject({ stoppedBy: null });
+    const after = (await db.doc(`artists/${RADIOHEAD.mbid}`).get()).get('lastSeenPublishedAt');
+    expect(Date.parse(after)).toBeGreaterThan(Date.parse(before));
+    expect((await links(NO_SURPRISES_MBID)).rhNoSurp001).toBeDefined();
+    for (const id of linked) expect(Object.keys(await links(KARMA_MBID))).toContain(id);
+    // 첫 실행에서 연결한 영상은 상세(videos.list)를 다시 요청하지 않는다.
+    // 기준 시각에서 이어 보는 것 자체는 "…다음 실행에서 이어서 본다" 테스트가 확인한다(연결된 영상은 요청 전에 빠지므로
+    // 이 데이터로는 처음부터 다시 보는 것과 구분되지 않는다).
+    const asked = second.world.calls
+      .filter((c) => c.path.endsWith('/videos'))
+      .flatMap((c) => (c.url.searchParams.get('id') ?? '').split(','));
+    expect(asked.length).toBeGreaterThan(0);
+    for (const id of linked) expect(asked).not.toContain(id);
+  });
+
   it('이미 연결된 영상은 다시 다루지 않는다 (재확인·관리자가 바꾼 상태를 덮지 않음, 다른 곡에 겹치지 않음)', async () => {
     await seedArtists();
     await runIngest(setup().deps);

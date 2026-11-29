@@ -63,8 +63,17 @@ export function AdminView({ api, signedIn }: { api: MusicwebApi; signedIn: boole
     try {
       const r = (await api.admin(action, data)) as {
         evalCase?: { url?: string; skipped?: string };
+        added?: number;
+        skipped?: number;
       };
       let text = t('admin.saved');
+      if (action === 'addStarterArtists') {
+        const num = new Intl.NumberFormat(locale);
+        text = t('admin.starterResult', {
+          added: num.format(r?.added ?? 0),
+          skipped: num.format(r?.skipped ?? 0),
+        });
+      }
       if (r?.evalCase?.url) text += ` ${t('admin.evalCaseOpened')}`;
       else if (r?.evalCase?.skipped) text += ` ${t('admin.evalCaseSkipped')}`;
       setNotice({ ok: true, text });
@@ -189,6 +198,17 @@ export function AdminView({ api, signedIn }: { api: MusicwebApi; signedIn: boole
 
       <div className="card status-card">
         <h3>{t('admin.artists')}</h3>
+        <div className="admin-row">
+          <p className="status-intro">{t('admin.starterHelp')}</p>
+          <button
+            type="button"
+            className="btn-light"
+            disabled={busy}
+            onClick={() => void act('addStarterArtists', {})}
+          >
+            {t('admin.addStarter')}
+          </button>
+        </div>
         <ArtistForm busy={busy} onAdd={(d, done) => void act('addArtist', d, done)} />
         <table className="admin-table">
           <thead>

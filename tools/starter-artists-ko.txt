@@ -1,0 +1,119 @@
+# 처음 아티스트 목록 — 한국 (SPEC 4.4a, D-058). tools/build-starter-artists.ts가 읽는다.
+# 한 줄에 한 아티스트: `이름 | 다른 이름 | …` (MusicBrainz 이름·별칭으로 찾음), 못 고르면 `mbid=<ID>`로 직접 지정.
+# 공식 YouTube 채널 정보가 없는 아티스트는 도구가 뺀다. 초안: Claude, 검토: 관리자.
+
+# 아이돌·그룹
+BTS | 방탄소년단
+BLACKPINK | 블랙핑크
+NewJeans | 뉴진스
+TWICE | 트와이스
+aespa | 에스파
+IVE | 아이브
+LE SSERAFIM | 르세라핌
+(G)I-DLE | i-dle | 여자아이들
+Stray Kids | 스트레이 키즈
+SEVENTEEN | 세븐틴
+EXO | 엑소
+Red Velvet | 레드벨벳
+BIGBANG | 빅뱅
+Girls' Generation | 소녀시대
+SHINee | 샤이니
+NCT 127
+ITZY | 있지
+TOMORROW X TOGETHER | 투모로우바이투게더
+ENHYPEN | 엔하이픈
+ATEEZ | 에이티즈
+MAMAMOO | 마마무
+Apink | 에이핑크
+OH MY GIRL | 오마이걸
+Wonder Girls | 원더걸스
+2NE1 | 투애니원
+Super Junior | 슈퍼주니어
+TVXQ! | 동방신기
+KISS OF LIFE | 키스오브라이프
+RIIZE | 라이즈
+BOYNEXTDOOR | 보이넥스트도어
+ILLIT | 아일릿
+BABYMONSTER | 베이비몬스터
+STAYC | 스테이씨
+TREASURE | 트레저
+iKON | 아이콘
+WINNER | 위너
+NMIXX | 엔믹스
+fromis_9 | 프로미스나인
+ZEROBASEONE | 제로베이스원
+MONSTA X | 몬스타엑스
+GOT7 | 갓세븐
+2PM | 투피엠
+f(x) | 에프엑스
+SISTAR | 씨스타
+KARA | 카라
+
+# 솔로
+IU | 아이유
+Taeyeon | 태연
+JENNIE | 제니
+ROSÉ | 로제
+Jung Kook | 정국
+Jimin | 지민
+G-DRAGON | 지드래곤
+Taeyang | 태양
+Sunmi | 선미
+Hwasa | 화사
+Chungha | 청하
+BoA | 보아
+Rain | 비
+Lee Hyori | 이효리
+PSY | 싸이
+Taemin | 태민
+Baekhyun | 백현
+Ailee | 에일리
+Lee Hi | 이하이
+Younha | 윤하
+
+# 힙합·R&B
+Zion.T | 자이언티
+Crush | 크러쉬
+DEAN | 딘
+Heize | 헤이즈
+Jay Park | 박재범
+Epik High | 에픽하이
+Dynamic Duo | 다이나믹 듀오
+ZICO | 지코
+BIBI | 비비
+pH-1
+Sik-K | 식케이
+Loco | 로꼬
+
+# 발라드·싱어송라이터
+Sung Si-kyung | 성시경
+Park Hyo-shin | 박효신
+Kim Bum-soo | 김범수
+Paul Kim | 폴킴
+10cm | 십센치
+AKMU | 악뮤 | 악동뮤지션
+BOL4 | 볼빨간사춘기
+Davichi | 다비치
+Baek Yerin | 백예린
+Lim Young-woong | 임영웅
+Lee Mu-jin | 이무진
+Jang Beom-june | 장범준
+Busker Busker | 버스커 버스커
+Lee Juck | 이적
+Yoon Jong-shin | 윤종신
+Kim Kwang-seok | 김광석
+Lee Moon-sae | 이문세
+Shin Seung-hun | 신승훈
+
+# 밴드·인디
+HYUKOH | 혁오
+The Black Skirts | 검정치마
+JANNABI | 잔나비
+DAY6 | 데이식스
+The Rose | 더 로즈
+SE SO NEON | 새소년
+Silica Gel | 실리카겔
+Nell | 넬
+Jaurim | 자우림
+YB | 윤도현밴드
+Seo Taiji | 서태지

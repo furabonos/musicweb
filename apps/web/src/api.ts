@@ -115,6 +115,7 @@ export type AdminAction =
   | 'setKillSwitch'
   | 'setLimits'
   | 'addArtist'
+  | 'addStarterArtists'
   | 'setArtistStatus'
   | 'setLinkStatus'
   | 'setUserBlocked'

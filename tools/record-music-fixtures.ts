@@ -2,13 +2,14 @@
  * 음악 데이터 어댑터 테스트용 녹화 응답을 다시 받는다 (T08, D-024).
  *   node --experimental-strip-types tools/record-music-fixtures.ts [파일 이름 ...]   (이름을 주면 그것만)
  *
- * - 무료 공개 API(MusicBrainz, ListenBrainz Labs, Wikidata)에만 요청한다. 키가 필요한 Last.fm은 손으로 만든다.
+ * - 무료 공개 API(MusicBrainz, ListenBrainz·ListenBrainz Labs, Wikidata)에만 요청한다. 키가 필요한 Last.fm은 손으로 만든다.
  * - 요청 사이 1.2초 이상 쉰다(초당 1회 이하, 스킬 music-data-terms).
  * - User-Agent 연락처는 공개 저장소 주소다. 개인 이메일을 넣지 않는다.
  * - 결과는 tests/fixtures/music/에 응답 본문 그대로 저장한다. 상태 코드·헤더는 저장하지 않는다.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { artistSearchUrl, sitewideUrl } from './build-starter-artists.ts';
 
 const UA = 'musicweb/0.1 ( https://github.com/furabonos/musicweb )';
 const OUT = join(import.meta.dirname, '..', 'tests', 'fixtures', 'music');
@@ -56,6 +57,9 @@ export const FIXTURES: [string, string][] = [
     'lb-similar-artists-radiohead.json',
     `${LABS}/similar-artists/json?${qs({ artist_mbids: RADIOHEAD, algorithm: LB_ARTIST_ALGORITHM })}`,
   ],
+  // 처음 아티스트 목록 도구(T45). 순위는 50명만 녹화한다.
+  ['lb-sitewide-artists.json', sitewideUrl(50)],
+  ['mb-artist-search-iu.json', artistSearchUrl(['IU', '아이유'])],
   [
     'wd-work-karma-police.json',
     `${WD}?${qs({

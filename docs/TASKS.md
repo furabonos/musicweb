@@ -649,6 +649,50 @@
 
 ---
 
+## M. 추가 기능 — 처음 아티스트 목록 (SPEC 4.4a, D-058)
+
+배포(T23) 전후 상관없이 할 수 있다. 목록을 넣는 일(관리자 버튼)은 배포 뒤, 일반 공개(T24) 전에 한다.
+
+- [x] **T45 처음 아티스트 목록 만드는 도구와 목록 파일** — SPEC 4.4a / 스킬 `music-data-terms`
+  - 의존: T08
+  - 산출물:
+    - ListenBrainz 전체 인기 아티스트 순위(`/1/stats/sitewide/artists`) 이용 조건 원문 확인, 스킬 `music-data-terms` 표에 추가
+    - 한국 아티스트 이름 입력 파일(Claude 초안 100명, 장르·시대 고루), 관리자 검토
+    - `tools/build-starter-artists.ts`: 해외는 순위 위에서부터, 한국은 이름으로 MusicBrainz 검색. 공식 YouTube 채널(MusicBrainz URL 관계·Wikidata P2397)이 없으면 뺀다. 초당 1회, User-Agent에 연락처
+    - 목록 파일(이름, MusicBrainz ID, `ko`/`global`). functions가 묶어 쓸 수 있는 위치에 둔다. 채널 ID 없음
+    - 녹화 응답: `tools/record-music-fixtures.ts`에 순위 응답 추가
+  - 완료 기준:
+    - unit `tools/build-starter-artists.test.ts`
+      - 녹화한 순위 응답에서 ID 없는 항목을 건너뛰고 위에서부터 고른다
+      - 공식 채널이 없는 아티스트는 빠지고 보고에만 나온다
+      - 한국 이름이 여러 아티스트에 걸리면 지역·종류로 고르고, 못 고르면 뺀다
+      - 같은 아티스트가 양쪽에 있으면 한 번만 들어간다
+    - unit — 목록 파일 형식 검사(ID 형식, 중복 없음, 구분 값, YouTube 채널 ID 없음)
+    - 목록 파일을 PR에서 관리자가 검토(PR 본문에 뺀 이름과 이유)
+
+- [x] **T46 관리자 "처음 목록 넣기"** — SPEC 4.4a, 4.11
+  - 의존: T45, T22
+  - 산출물:
+    - 관리자 함수 `addStarterArtists`(입력 없음, 묶은 목록 파일을 씀): 없는 아티스트만 `active`·`addedBy: starter`·`lastScannedAt: null`로 넣는다. 수집 대상·대기열에 있으면 그대로 두고 건너뛴다(SPEC 4.4a, D-058 T46 보완)
+    - 감사 기록·운영 일지 한 번(넣은 수·건너뛴 수만)
+    - 관리자 화면 수집 대상 관리에 버튼과 결과 표시(영어·한국어)
+  - 완료 기준:
+    - integration `functions/src/api/admin.int.test.ts`(확장)
+      - 처음 누르면 목록 수만큼 들어가고, 다시 누르면 0개 추가·전부 건너뜀
+      - 이미 있던 아티스트(관리자 추가·대기열)는 그대로 두고 건너뜀
+      - 관리자가 아니면 거부
+      - 감사 기록·운영 일지가 한 건씩
+    - e2e `apps/web/e2e/admin.spec.ts`(확장) — 버튼을 누르면 넣은 수·건너뛴 수가 보인다
+
+- [x] **T47 밤 수집 시간 늘리기** — SPEC 4.4a, 6.3
+  - 의존: T10
+  - 산출물:
+    - `ingestNightly` 실행 시간을 최대 30분으로(함수 제한·Cloud Scheduler 응답 대기 시간 원문 확인), 마감은 그보다 1분 앞. 한 번에 도는 아티스트 20 → 30명
+    - 다른 밤 작업과 시간이 겹치지 않게 예약 시각 확인(`jobs/schedules.ts`)
+  - 완료 기준:
+    - unit `functions/src/jobs/schedules.test.ts`(새로) — 수집 함수의 실행 시간·마감 값·한 번에 도는 아티스트 수
+    - integration `functions/src/jobs/ingest.int.test.ts`(기존) — 마감에 닿으면 멈추고 다음 실행에 이어 간다
+
 ## 의존 관계 요약
 
 ```
@@ -678,6 +722,8 @@ T24,T30 ─ T40
 T35,T37,T38 ─ T41
 T07,T32 ─ T42 ─┬─ T43(+T10)
                └─ T44(+T29)
+T08 ─ T45 ─ T46(+T22)
+T10 ─ T47
 ```
 
 ## 범위 밖

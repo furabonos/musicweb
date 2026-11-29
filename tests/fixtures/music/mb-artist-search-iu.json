@@ -1,0 +1,535 @@
+{
+  "created": "2026-11-28T14:38:08.099Z",
+  "count": 14,
+  "offset": 0,
+  "artists": [
+    {
+      "id": "b9545342-1e6d-4dae-84ac-013374ad8d7c",
+      "type": "Person",
+      "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+      "score": 100,
+      "gender-id": "93452b5a-a947-30c8-934f-6a4056b151c2",
+      "name": "IU",
+      "sort-name": "IU",
+      "gender": "female",
+      "country": "KR",
+      "area": {
+        "id": "b9f7d640-46e8-313e-b158-ded6d18593b3",
+        "type": "Country",
+        "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+        "name": "South Korea",
+        "sort-name": "South Korea",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "begin-area": {
+        "id": "aa03e165-4c73-4959-91c0-a99f9fa8ecab",
+        "type": "City",
+        "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+        "name": "Seoul",
+        "sort-name": "Seoul",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "ipis": ["00825414058"],
+      "isnis": ["0000000406814670"],
+      "life-span": {
+        "begin": "1993-05-16",
+        "ended": null
+      },
+      "aliases": [
+        {
+          "sort-name": "Lee, Ji-eun",
+          "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+          "name": "Lee Ji-eun",
+          "locale": "en",
+          "type": "Artist name",
+          "primary": null,
+          "begin-date": "2011-01-03",
+          "end-date": null
+        },
+        {
+          "sort-name": "아이유",
+          "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+          "name": "아이유",
+          "locale": "ko",
+          "type": "Artist name",
+          "primary": true,
+          "begin-date": "2008-09-18",
+          "end-date": null
+        },
+        {
+          "sort-name": "이지은",
+          "type-id": "d4dcd0c0-b341-3612-a332-c0ce797b25cf",
+          "name": "이지은",
+          "locale": "ko",
+          "type": "Legal name",
+          "primary": null,
+          "begin-date": "1993-05-16",
+          "end-date": null
+        },
+        {
+          "sort-name": "IU",
+          "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+          "name": "IU",
+          "locale": "en",
+          "type": "Artist name",
+          "primary": true,
+          "begin-date": "2008-09-18",
+          "end-date": null
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "singer-songwriter"
+        },
+        {
+          "count": 1,
+          "name": "hip hop"
+        },
+        {
+          "count": 6,
+          "name": "k-pop"
+        },
+        {
+          "count": 1,
+          "name": "2nd gen k-pop"
+        },
+        {
+          "count": 1,
+          "name": "korean ballad"
+        },
+        {
+          "count": 1,
+          "name": "idol solo"
+        }
+      ]
+    },
+    {
+      "id": "f807e647-ee9a-4b57-9729-250e13a28984",
+      "type": "Person",
+      "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+      "score": 72,
+      "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+      "name": "Grand Daddy I.U.",
+      "sort-name": "Grand Daddy I.U.",
+      "gender": "male",
+      "country": "US",
+      "area": {
+        "id": "489ce91b-6658-3307-9877-795b68554c98",
+        "type": "Country",
+        "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+        "name": "United States",
+        "sort-name": "United States",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "begin-area": {
+        "id": "431a085b-9f4c-4fbb-82de-2ca7ce735da8",
+        "type": "District",
+        "type-id": "84039871-5e47-38ca-a66a-45e512c8290f",
+        "name": "Queens",
+        "sort-name": "Queens",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "end-area": {
+        "id": "8781d121-1b3f-461d-ad9a-042ac00533e8",
+        "type": "City",
+        "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+        "name": "Hempstead",
+        "sort-name": "Hempstead",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "ipis": ["00435028577", "00435028675"],
+      "isnis": ["0000000055495259"],
+      "life-span": {
+        "begin": "1968-08-23",
+        "end": "2022-12-13",
+        "ended": true
+      },
+      "aliases": [
+        {
+          "sort-name": "Cave, Ayyub",
+          "name": "Ayyub Cave",
+          "locale": null,
+          "type": null,
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        },
+        {
+          "sort-name": "Grand Daddy I.U.",
+          "name": "Grand Daddy I.U.",
+          "locale": null,
+          "type": null,
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        },
+        {
+          "sort-name": "Granddaddy I.U.",
+          "name": "Granddaddy I.U.",
+          "locale": null,
+          "type": null,
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        },
+        {
+          "sort-name": "Bey, Ayub",
+          "type-id": "d4dcd0c0-b341-3612-a332-c0ce797b25cf",
+          "name": "Ayub Bey",
+          "locale": null,
+          "type": "Legal name",
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        },
+        {
+          "sort-name": "Granddaddy IU",
+          "name": "Granddaddy IU",
+          "locale": null,
+          "type": null,
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "hip hop"
+        }
+      ]
+    },
+    {
+      "id": "e0502dbb-2015-4d58-bd71-71c35171cca8",
+      "type": "Person",
+      "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+      "score": 62,
+      "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+      "name": "Iu Sai Yu",
+      "sort-name": "Iu, Sai Yu",
+      "gender": "male",
+      "country": "HK",
+      "area": {
+        "id": "0373cdff-eac8-3fbc-92dc-36a607da06d1",
+        "type": "Subdivision",
+        "type-id": "fd3d44c5-80a1-3842-9745-2c4972d35afa",
+        "name": "Hong Kong",
+        "sort-name": "Hong Kong",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "disambiguation": "Hong Kong trumpeter",
+      "life-span": {
+        "ended": null
+      },
+      "aliases": [
+        {
+          "sort-name": "细妖",
+          "name": "细妖",
+          "locale": "zh_Hans",
+          "type": null,
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        },
+        {
+          "sort-name": "細妖",
+          "name": "細妖",
+          "locale": "zh_Hant",
+          "type": null,
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        },
+        {
+          "sort-name": "姚世裕",
+          "type-id": "d4dcd0c0-b341-3612-a332-c0ce797b25cf",
+          "name": "姚世裕",
+          "locale": "zh",
+          "type": "Legal name",
+          "primary": true,
+          "begin-date": null,
+          "end-date": null
+        },
+        {
+          "sort-name": "Iu, Atlas",
+          "name": "Atlas Iu",
+          "locale": "en",
+          "type": null,
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        },
+        {
+          "sort-name": "Iu, Sai Yu",
+          "type-id": "d4dcd0c0-b341-3612-a332-c0ce797b25cf",
+          "name": "Iu Sai Yu",
+          "locale": "en",
+          "type": "Legal name",
+          "primary": true,
+          "begin-date": null,
+          "end-date": null
+        }
+      ]
+    },
+    {
+      "id": "1b489e4f-5758-431b-bd0c-c66a095e23be",
+      "type": "Group",
+      "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+      "score": 55,
+      "name": "Intricate Unit",
+      "sort-name": "Intricate Unit",
+      "country": "US",
+      "area": {
+        "id": "489ce91b-6658-3307-9877-795b68554c98",
+        "type": "Country",
+        "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+        "name": "United States",
+        "sort-name": "United States",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "begin-area": {
+        "id": "29754947-4414-4aa1-aeb1-b8bafb8b0e18",
+        "type": "City",
+        "type-id": "6fd8f29a-3d0a-32fc-980d-ea697b69da78",
+        "name": "New Haven",
+        "sort-name": "New Haven",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "disambiguation": "American industrial rock band",
+      "isnis": ["0000000513885239"],
+      "life-span": {
+        "begin": "1999",
+        "ended": true
+      },
+      "aliases": [
+        {
+          "sort-name": "IU",
+          "type-id": "894afba6-2816-3c24-8072-eadb66bd04bc",
+          "name": "IU",
+          "locale": null,
+          "type": "Artist name",
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "name": "rock"
+        },
+        {
+          "count": 1,
+          "name": "industrial rock"
+        }
+      ]
+    },
+    {
+      "id": "59366f25-db09-4154-ab27-a1f980d48b1e",
+      "type": "Person",
+      "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+      "score": 53,
+      "gender-id": "36d3d30a-839d-3eda-8cb3-29be4384e4a9",
+      "name": "₦E₦IU",
+      "sort-name": "₦E₦IU",
+      "gender": "male",
+      "country": "FR",
+      "area": {
+        "id": "08310658-51eb-3801-80de-5a0739207115",
+        "type": "Country",
+        "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+        "name": "France",
+        "sort-name": "France",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "disambiguation": "neniu",
+      "life-span": {
+        "ended": null
+      },
+      "aliases": [
+        {
+          "sort-name": "neniu",
+          "name": "neniu",
+          "locale": null,
+          "type": null,
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        }
+      ]
+    },
+    {
+      "id": "e3028d88-9a17-4ad1-a2ef-e9a918297594",
+      "type": "Person",
+      "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+      "score": 53,
+      "gender-id": "93452b5a-a947-30c8-934f-6a4056b151c2",
+      "name": "iu takahashi",
+      "sort-name": "takahashi, iu",
+      "gender": "female",
+      "area": {
+        "id": "8dc97297-ac95-4d33-82bc-e07fab26fb5f",
+        "type": "Subdivision",
+        "type-id": "fd3d44c5-80a1-3842-9745-2c4972d35afa",
+        "name": "Tokyo",
+        "sort-name": "Tokyo",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "begin-area": {
+        "id": "1f43adbe-9020-40bd-9fb9-82b2905acfb5",
+        "type": "Subdivision",
+        "type-id": "fd3d44c5-80a1-3842-9745-2c4972d35afa",
+        "name": "Kanagawa",
+        "sort-name": "Kanagawa",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "isnis": ["0000000503095129"],
+      "life-span": {
+        "ended": null
+      }
+    },
+    {
+      "id": "8133b53a-9f97-4923-8060-f188080132dc",
+      "score": 51,
+      "name": "DJ IU",
+      "sort-name": "IU, DJ",
+      "life-span": {
+        "ended": null
+      },
+      "aliases": [
+        {
+          "sort-name": "I U, DJ",
+          "name": "DJ I U",
+          "locale": null,
+          "type": null,
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        }
+      ]
+    },
+    {
+      "id": "31a23ad1-7354-472c-9d13-ab9c26774175",
+      "type": "Group",
+      "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+      "score": 50,
+      "name": "Indiana University Wind Ensemble",
+      "sort-name": "Indiana University Wind Ensemble",
+      "country": "US",
+      "area": {
+        "id": "489ce91b-6658-3307-9877-795b68554c98",
+        "type": "Country",
+        "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+        "name": "United States",
+        "sort-name": "United States",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "life-span": {
+        "ended": null
+      },
+      "aliases": [
+        {
+          "sort-name": "IU Wind Ensemble",
+          "name": "IU Wind Ensemble",
+          "locale": null,
+          "type": null,
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        }
+      ]
+    },
+    {
+      "id": "3bc5930d-5138-471e-bfc3-8926039aa7b4",
+      "score": 49,
+      "name": "Meviu§",
+      "sort-name": "Meviu§",
+      "life-span": {
+        "ended": null
+      },
+      "aliases": [
+        {
+          "sort-name": "me▽iu§",
+          "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+          "name": "me▽iu§",
+          "locale": null,
+          "type": "Search hint",
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        },
+        {
+          "sort-name": "Mevius",
+          "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+          "name": "Mevius",
+          "locale": null,
+          "type": "Search hint",
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        }
+      ]
+    },
+    {
+      "id": "b5080818-d64d-42f2-acc1-f51f632b1714",
+      "type": "Group",
+      "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+      "score": 48,
+      "name": "Oliucanit",
+      "sort-name": "Oliucanit",
+      "country": "AR",
+      "area": {
+        "id": "0df04709-c7d8-3b55-a6ea-f3e5069a947b",
+        "type": "Country",
+        "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+        "name": "Argentina",
+        "sort-name": "Argentina",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "disambiguation": "Power trio from Argentina",
+      "life-span": {
+        "begin": "2013",
+        "ended": null
+      },
+      "aliases": [
+        {
+          "sort-name": "ol iu can it",
+          "type-id": "1937e404-b981-3cb7-8151-4c86ebfc8d8e",
+          "name": "ol iu can it",
+          "locale": null,
+          "type": "Search hint",
+          "primary": null,
+          "begin-date": null,
+          "end-date": null
+        }
+      ]
+    }
+  ]
+}

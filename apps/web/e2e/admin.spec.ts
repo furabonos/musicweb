@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { seedPlaylist } from '../../../tools/seed-emulator.ts';
+import { readFileSync } from 'node:fs';
 import { ask, resetCatalog, signIn } from './helpers';
 
 /** 관리자 화면 (SPEC 4.11, T22): 비관리자 거부, 긴급 정지가 다른 세션에 바로 적용, 검색 문장 미노출 */
@@ -48,4 +49,30 @@ test('관리자가 긴급 정지(만들기)를 끄면 다른 관리자의 만들
   await ask(other, '10 songs like Doja by Central Cee', 'Make it', 'Describe the music you want');
   await expect(other.locator('ol.songs > li')).toHaveCount(10);
   await otherContext.close();
+});
+
+test('처음 목록 넣기: 누르면 넣은 수·건너뛴 수가 보이고, 다시 누르면 전부 건너뜀 (T46)', async ({
+  page,
+}) => {
+  // 화면 코드는 서버 파일을 import하지 않는다. 시험은 목록 파일을 읽기만 한다
+  const starter = JSON.parse(
+    readFileSync(
+      new URL('../../../functions/src/data/starter-artists.json', import.meta.url),
+      'utf8',
+    ),
+  ) as { artists: { name: string; group: string }[] };
+  const total = starter.artists.length;
+  const one = starter.artists.find((a) => a.group === 'ko')?.name ?? '';
+  expect(one).not.toBe('');
+  await page.goto('/admin');
+  await signIn(page);
+  const button = page.getByRole('button', { name: 'Add starter list' });
+  await button.click();
+  // 가짜 곡 목록(seedDemoCatalog)은 수집 대상 아티스트를 만들지 않으므로 전부 들어간다
+  await expect(page.getByRole('status')).toHaveText(`Starter list: ${total} added, 0 skipped.`);
+  // 넣은 아티스트가 수집 대상 표에 보인다(서버에서 다시 읽은 값)
+  await expect(page.getByRole('cell', { name: one, exact: true })).toBeVisible();
+
+  await button.click();
+  await expect(page.getByRole('status')).toHaveText(`Starter list: 0 added, ${total} skipped.`);
 });

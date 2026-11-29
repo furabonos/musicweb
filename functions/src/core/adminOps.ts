@@ -82,6 +82,66 @@ export async function addArtist(
   });
 }
 
+/** 처음 목록 한 번에 넣을 수 있는 최대 수. 한 트랜잭션 쓰기 500개(아티스트 + 감사 기록 + 운영 일지) 안 */
+export const MAX_STARTER_ARTISTS = 240;
+
+/**
+ * 처음 아티스트 목록 넣기 (SPEC 4.4a, T46, D-058). 목록 파일(data/starter-artists.json)의 아티스트를
+ * 수집 대상(active, addedBy starter)으로 한 트랜잭션에 넣는다.
+ * - 이미 수집 대상이거나 대기열(ingestQueue)에 있으면 그대로 두고 건너뛴다. 여러 번 불러도 결과가 같다.
+ *   대기열에 있는 아티스트는 밤 수집이 찾은 사람 수 순서대로 옮긴다(addedBy queue).
+ * - 감사 기록·운영 일지는 한 번만, 넣은 수·건너뛴 수만 남긴다(아티스트별로 남기지 않음).
+ * - 문서 모양은 대기열에서 옮길 때(jobs/ingest.ts promoteQueue)와 같다. 채널은 밤 수집이 찾는다.
+ */
+export async function addStarterArtists(
+  db: Firestore,
+  adminUid: string,
+  list: readonly { mbid: string; name: string }[],
+): Promise<{ added: number; skipped: number }> {
+  // 한 트랜잭션은 쓰기 500개까지다(아티스트 + 감사 기록 + 운영 일지). 목록 파일 검사도 이 상한을 본다
+  if (list.length === 0 || list.length > MAX_STARTER_ARTISTS) {
+    throw new Error(`처음 목록은 1~${MAX_STARTER_ARTISTS}명이어야 합니다 (지금 ${list.length}명).`);
+  }
+  const unique = [...new Map(list.map((a) => [a.mbid, a])).values()];
+  const artistRefs = unique.map((a) => db.doc(`artists/${a.mbid}`));
+  const queueRefs = unique.map((a) => db.doc(`ingestQueue/${a.mbid}`));
+  return db.runTransaction(async (tx) => {
+    const snaps = await tx.getAll(...artistRefs, ...queueRefs);
+    let added = 0;
+    unique.forEach((a, i) => {
+      const tracked = snaps[i]?.exists;
+      const queued = snaps[i + unique.length]?.exists;
+      const ref = artistRefs[i];
+      if (tracked || queued || !ref) return;
+      tx.create(ref, {
+        name: a.name,
+        mbid: a.mbid,
+        status: 'active',
+        channelId: null,
+        uploadsPlaylistId: null,
+        lastSeenPublishedAt: null,
+        // null이면 수집 줄 맨 앞(D-028)
+        lastScannedAt: null,
+        failCount: 0,
+        ytVerifiedAt: null,
+        addedBy: 'starter',
+      });
+      added++;
+    });
+    const result = { added, skipped: list.length - added };
+    audit(
+      db,
+      tx,
+      adminUid,
+      'addStarterArtists',
+      null,
+      result,
+      `Admin added the starter artist list: ${added} added, ${result.skipped} skipped.`,
+    );
+    return result;
+  });
+}
+
 /** 빼기(paused) · 다시 켜기(active, 실패 횟수 0, 다음 수집 맨 앞) */
 export async function setArtistStatus(
   db: Firestore,
