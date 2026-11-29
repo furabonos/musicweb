@@ -19,6 +19,7 @@ export const SMOKE_CALLABLES = [
   'playlists-explain',
   'account-syncClaims',
   'account-me',
+  'account-consent',
   'account-deleteAccount',
   'admin-overview',
 ] as const;

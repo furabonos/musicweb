@@ -150,6 +150,8 @@ export interface MyAccount {
   }[];
   usage: { playlists: { used: number; limit: number } };
   resetAt: string;
+  /** 지금 판의 약관에 동의했는지(T25) */
+  consented: boolean;
 }
 
 export interface MusicwebApi {
@@ -181,6 +183,8 @@ export interface MusicwebApi {
   status(): Promise<StatusData>;
   /** 내 재생목록·오늘 남은 만들기 횟수(T24). 로그인 필요 */
   me(): Promise<MyAccount>;
+  /** 약관 동의(T25). 화면이 보여 준 판(TERMS_VERSION)을 보낸다 */
+  consent(version: string): Promise<void>;
   /** 계정과 데이터 삭제(T24). 끝나면 로그인 계정도 없다 */
   deleteAccount(): Promise<void>;
   /** 관리자 화면 한눈에 보기. 관리자가 아니면 ApiError('permission-denied') */

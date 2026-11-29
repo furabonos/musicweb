@@ -1,15 +1,19 @@
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
+import { z } from 'zod';
 import { onCall } from './callable.js';
 import { ADMIN_EMAILS } from '../config/secrets.js';
 import {
+  ConsentVersionError,
   deleteAuthUser,
   deleteUserData,
   markDeletionDone,
   markForDeletion,
   myAccount,
+  recordConsent,
 } from '../core/account.js';
+import { assertNotBlocked } from '../core/playlists.js';
 import { syncAdminClaim } from '../core/auth.js';
 import { handle } from './errors.js';
 
@@ -17,6 +21,8 @@ function requireSignedIn(auth: { uid?: string } | undefined): string {
   if (!auth?.uid) throw new HttpsError('unauthenticated', 'sign in required');
   return auth.uid;
 }
+
+const consentInput = z.strictObject({ version: z.string().max(32) });
 
 export const account = {
   /**
@@ -31,6 +37,28 @@ export const account = {
   ),
   /** 내 재생목록·오늘 만들기 사용량·초기화 시각 (SPEC 4.7, T24) */
   me: onCall((req) => handle(async () => myAccount(getFirestore(), requireSignedIn(req.auth)))),
+  /**
+   * 약관 동의 (SPEC 4.12, T25, D-060). 화면이 보여 준 판(version)을 받는다.
+   * 지운 계정·차단 계정은 쓰지 않는다(남은 토큰으로 users/{uid}를 다시 만들지 않게, D-059).
+   */
+  consent: onCall((req) =>
+    handle(async () => {
+      const uid = requireSignedIn(req.auth);
+      const input = consentInput.safeParse(req.data);
+      if (!input.success) throw new HttpsError('invalid-argument', 'bad request');
+      const db = getFirestore();
+      await assertNotBlocked(db, uid);
+      try {
+        await recordConsent(db, uid, input.data.version);
+      } catch (err) {
+        if (err instanceof ConsentVersionError) {
+          throw new HttpsError('failed-precondition', 'terms changed', { reason: 'termsChanged' });
+        }
+        throw err;
+      }
+      return { ok: true };
+    }),
+  ),
   /**
    * 계정과 데이터 삭제 (SPEC 4.7, T24, D-059). 바로 지우고, 중간에 실패하면 표시가 남아 밤 정리가 다시 지운다(7일 안).
    */

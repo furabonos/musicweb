@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
-import { SUPPORTED_LOCALES, type Locale, type MusicService } from '@musicweb/shared';
+import { SUPPORTED_LOCALES, TERMS_VERSION, type Locale, type MusicService } from '@musicweb/shared';
 import {
   ApiError,
   type CreateFailReason,
@@ -18,6 +18,8 @@ import { Picker } from './Picker';
 import { AdminView } from './AdminView';
 import { MeView } from './MeView';
 import { SongRow } from './SongRow';
+import { LegalView } from './legal/LegalView';
+import { LINKS } from './legal/content';
 
 /** 검색창 글자 수 상한. 서버(parseRequest)와 같게 코드 포인트로 센다. */
 export const MAX_REQUEST_CHARS = 200;
@@ -63,6 +65,7 @@ function errorMessage(err: unknown, locale: Locale): Message {
     };
   }
   if (reason === 'tooFast') return { key: 'errors.tooFast' };
+  if (reason === 'consentRequired') return { key: 'errors.consent' };
   if (reason === 'noSpare') return { key: 'errors.noSpare' };
   if (reason === 'blocked') return { key: 'errors.blocked' };
   if (reason === 'seedSongNotFound') return { key: 'errors.seedSongNotFound' };
@@ -108,6 +111,11 @@ export function App({
   const isStatus = /^\/status\/?$/.test(path);
   const isAdmin = /^\/admin\/?$/.test(path);
   const isMe = /^\/me\/?$/.test(path);
+  const legal = /^\/privacy\/?$/.test(path)
+    ? 'privacy'
+    : /^\/terms\/?$/.test(path)
+      ? 'terms'
+      : null;
   const { locale, setLocale, t } = useI18n();
   const [user, setUser] = useState<SignedInUser | null>(null);
   // 로그인 상태를 처음 받기 전에는 버튼 자리만 둔다("로그인"이 잠깐 보였다 바뀌지 않게)
@@ -165,7 +173,7 @@ export function App({
   );
   useEffect(() => {
     // 공유 화면은 playlists-get 응답에 방식이 같이 온다
-    if (shareId || isStatus || isAdmin || isMe) return;
+    if (shareId || isStatus || isAdmin || isMe || legal) return;
     let live = true;
     // 설정을 못 읽으면 기본(direct)으로 둔다. 링크가 깨졌을 때만 fallback이 저장된다.
     api
@@ -179,15 +187,16 @@ export function App({
     return () => {
       live = false;
     };
-  }, [api, shareId, isStatus, isAdmin, isMe]);
+  }, [api, shareId, isStatus, isAdmin, isMe, legal]);
 
-  // 오늘 남은 만들기 횟수(T24). 로그인했을 때 첫 화면에서만, 만들 때마다 다시 읽는다
+  // 오늘 남은 만들기 횟수(T24)와 약관 동의 여부(T25). 로그인하면 읽고, 첫 화면으로 올 때·만들 때마다 다시 읽는다
   // 계정이 바뀐 뒤 늦게 온 이전 계정의 응답은 버린다(uid로 확인)
   const [left, setLeft] = useState<{
     uid: string;
     left: number;
     limit: number;
     resetAt: string;
+    consented: boolean;
   } | null>(null);
   const uid = user?.uid ?? null;
   const loadLeft = useCallback(() => {
@@ -200,14 +209,38 @@ export function App({
           left: Math.max(0, m.usage.playlists.limit - m.usage.playlists.used),
           limit: m.usage.playlists.limit,
           resetAt: m.resetAt,
+          consented: m.consented,
         }),
       )
       .catch(() => setLeft(null));
   }, [api, uid]);
-  const onHome = !shareId && !isStatus && !isAdmin && !isMe;
+  const onHome = !shareId && !isStatus && !isAdmin && !isMe && !legal;
   useEffect(() => {
-    if (user && onHome) loadLeft();
+    // 동의 안내는 모든 화면 위에 나오므로 어느 화면에서든 읽는다
+    if (user) loadLeft();
   }, [user, onHome, loadLeft]);
+  const mine = user && left?.uid === user.uid ? left : null;
+  const needsConsent = mine !== null && !mine.consented;
+
+  // 약관 동의(T25): 로그인했는데 지금 판에 동의하지 않았으면 위쪽에 안내를 띄운다
+  const [agreeing, setAgreeing] = useState(false);
+  // retry: 다시 누르기 / reload: 서버의 약관 판이 이 화면보다 새것(새로 불러야 새 약관이 보임)
+  const [agreeFailed, setAgreeFailed] = useState<'retry' | 'reload' | null>(null);
+  async function agree() {
+    setAgreeing(true);
+    setAgreeFailed(null);
+    try {
+      await api.consent(TERMS_VERSION);
+      setError(null);
+      loadLeft();
+    } catch (err) {
+      setAgreeFailed(
+        err instanceof ApiError && err.details.reason === 'termsChanged' ? 'reload' : 'retry',
+      );
+    } finally {
+      setAgreeing(false);
+    }
+  }
 
   const used = countChars(text);
   const over = used > MAX_REQUEST_CHARS;
@@ -227,6 +260,10 @@ export function App({
       setError({ key: 'errors.signIn' });
       return;
     }
+    if (needsConsent) {
+      setError({ key: 'errors.consent' });
+      return;
+    }
     setCreating(true);
     try {
       const r = await make();
@@ -239,6 +276,10 @@ export function App({
       }
     } catch (err) {
       setError(errorMessage(err, locale));
+      // 서버가 동의가 필요하다고 하면(약관 판이 바뀜 등) 위쪽 안내를 바로 띄운다. 아래 loadLeft가 다시 확인한다
+      if (err instanceof ApiError && err.details.reason === 'consentRequired') {
+        setLeft((l) => (l ? { ...l, consented: false } : l));
+      }
     } finally {
       setCreating(false);
       loadLeft();
@@ -344,8 +385,61 @@ export function App({
         )}
       </header>
 
+      {needsConsent && (
+        <section className="wrap consent" aria-labelledby="consent-title" data-testid="consent">
+          <div className="notice notice-info">
+            <strong id="consent-title">{t('consent.title')}</strong>
+            <p>{t('consent.body')}</p>
+            <p className="consent-links">
+              <a href="/terms" onClick={(e) => go(e, '/terms')}>
+                {t('footer.terms')}
+              </a>
+              <a href="/privacy" onClick={(e) => go(e, '/privacy')}>
+                {t('footer.privacy')}
+              </a>
+              <a href={LINKS.youtubeTerms} target="_blank" rel="noopener">
+                {t('consent.youtube')}
+              </a>
+            </p>
+            <div className="consent-actions">
+              <button
+                type="button"
+                className="btn-accent"
+                data-testid="consent-agree"
+                disabled={agreeing}
+                onClick={() => void agree()}
+              >
+                {agreeing ? t('consent.saving') : t('consent.agree')}
+              </button>
+              <button type="button" className="btn-ghost" onClick={() => void api.signOut()}>
+                {t('auth.signOut')}
+              </button>
+            </div>
+            {agreeFailed && (
+              <p className="consent-error" role="alert">
+                {t(agreeFailed === 'reload' ? 'consent.reload' : 'consent.failed')}
+                {agreeFailed === 'reload' && (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => window.location.reload()}
+                    >
+                      {t('consent.reloadButton')}
+                    </button>
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
       <main>
-        {shareId ? (
+        {legal ? (
+          <LegalView kind={legal} />
+        ) : shareId ? (
           <SharedView api={api} music={music} id={shareId} />
         ) : isStatus ? (
           <StatusView api={api} />
@@ -402,13 +496,13 @@ export function App({
                   {t('search.counter', { used, max: MAX_REQUEST_CHARS })}
                 </span>
               </div>
-              {user && left && left.uid === user.uid && (
+              {mine && (
                 <div className="limits-left" data-testid="limits-left">
                   {t('limits.left', {
-                    left: String(left.left),
-                    limit: String(left.limit),
+                    left: String(mine.left),
+                    limit: String(mine.limit),
                     time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(
-                      new Date(left.resetAt),
+                      new Date(mine.resetAt),
                     ),
                   })}
                 </div>
@@ -547,9 +641,32 @@ export function App({
 
       <footer className="footer">
         <div className="wrap">
-          <span>{t('results.sourceNote')}</span>
-          <a href="/privacy">{t('footer.privacy')}</a>
-          <a href="/terms">{t('footer.terms')}</a>
+          {/* 음악 데이터 출처 표시와 링크 (스킬 music-data-terms) */}
+          <span className="footer-data">
+            {t('footer.data')}{' '}
+            {(
+              [
+                ['MusicBrainz', LINKS.musicbrainz],
+                ['ListenBrainz', LINKS.listenbrainz],
+                ['Wikidata', LINKS.wikidata],
+                ['Last.fm', LINKS.lastfm],
+              ] as const
+            ).map(([name, href], i) => (
+              <span key={name}>
+                {i > 0 && ' · '}
+                <a href={href} target="_blank" rel="noopener">
+                  {name}
+                </a>
+              </span>
+            ))}{' '}
+            {t('footer.dataNote')}
+          </span>
+          <a href="/privacy" onClick={(e) => go(e, '/privacy')}>
+            {t('footer.privacy')}
+          </a>
+          <a href="/terms" onClick={(e) => go(e, '/terms')}>
+            {t('footer.terms')}
+          </a>
           <a href="/status" onClick={(e) => go(e, '/status')}>
             {t('footer.status')}
           </a>

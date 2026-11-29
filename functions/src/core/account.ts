@@ -1,5 +1,6 @@
 import type { Auth } from 'firebase-admin/auth';
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
+import { TERMS_VERSION } from '@musicweb/shared';
 import { nextPacificMidnight, pacificDay } from './day.js';
 import { readRuntimeConfig } from './runtimeConfig.js';
 import { deleteUserExports } from './userExports.js';
@@ -27,10 +28,12 @@ export interface MyAccount {
   playlists: MyPlaylist[];
   usage: { playlists: { used: number; limit: number } };
   resetAt: string;
+  /** 지금 판의 약관에 동의했는지(T25). 아니면 화면이 동의를 받는다 */
+  consented: boolean;
 }
 
 export async function myAccount(db: Firestore, uid: string, now = new Date()): Promise<MyAccount> {
-  const [list, usage, cfg] = await Promise.all([
+  const [list, usage, cfg, user] = await Promise.all([
     db
       .collection('playlists')
       .where('ownerUid', '==', uid)
@@ -39,6 +42,7 @@ export async function myAccount(db: Firestore, uid: string, now = new Date()): P
       .get(),
     db.doc(`users/${uid}/usage/${pacificDay(now)}`).get(),
     readRuntimeConfig(db),
+    db.doc(`users/${uid}`).get(),
   ]);
   const used = Number(usage.get('playlists') ?? 0);
   return {
@@ -56,7 +60,24 @@ export async function myAccount(db: Firestore, uid: string, now = new Date()): P
       playlists: { used: Number.isFinite(used) ? used : 0, limit: cfg.limits.user.playlists },
     },
     resetAt: nextPacificMidnight(now).toISOString(),
+    consented: user.get('consentVersion') === TERMS_VERSION,
   };
+}
+
+/** 동의할 수 없는 판(화면이 예전 약관을 보고 있음). 화면은 새로 불러 다시 보여 준다 */
+export class ConsentVersionError extends Error {
+  override name = 'ConsentVersionError';
+}
+
+/**
+ * 약관 동의 기록 (SPEC 4.12, T25, D-060). 화면이 보여 준 판이 지금 판일 때만 남긴다.
+ * 동의한 시각과 판만 저장하고, 계정을 지우면 users/{uid}와 함께 지워진다.
+ */
+export async function recordConsent(db: Firestore, uid: string, version: string, now = new Date()) {
+  if (version !== TERMS_VERSION) throw new ConsentVersionError(`약관 판이 다릅니다: ${version}`);
+  await db
+    .doc(`users/${uid}`)
+    .set({ consentAt: Timestamp.fromDate(now), consentVersion: version }, { merge: true });
 }
 
 export interface DeletedCounts {

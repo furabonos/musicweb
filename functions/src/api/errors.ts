@@ -40,7 +40,7 @@ export function toHttpsError(err: unknown): HttpsError {
               ? 'unauthenticated'
               : err.reason === 'tooFast'
                 ? 'resource-exhausted'
-                : 'failed-precondition';
+                : 'failed-precondition'; // consentRequired 등
     return new HttpsError(code, 'playlist request rejected', { reason: err.reason });
   }
   if (err instanceof AdminOpError) {

@@ -508,7 +508,7 @@
     - integration `functions/src/api/account.int.test.ts` — 계정 삭제 후 그 사용자의 재생목록·비공개 문서·사용량·`secrets_oauth`·정산 안 된 예약(`usage/*/reservations`의 uid)이 0건
     - e2e `apps/web/e2e/auth.spec.ts`(Auth 에뮬레이터) — 로그아웃 상태에서 만들기 누르면 로그인 안내, 로그인 후 만들기, 한도 도달 안내 문구
 
-- [ ] **T25 약관과 동의** — SPEC 4.12 / 스킬 `youtube-policy`, `music-data-terms`
+- [x] **T25 약관과 동의** — SPEC 4.12 / 스킬 `youtube-policy`, `music-data-terms`
   - 의존: T24
   - 산출물: `/privacy`, `/terms`(한·영), 로그인 시 동의(`consentAt`), 모든 화면 하단 링크, 음악 데이터 출처 표시
   - 완료 기준:

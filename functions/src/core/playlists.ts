@@ -1,5 +1,5 @@
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
-import type { Include, LinkKind, Locale } from '@musicweb/shared';
+import { TERMS_VERSION, type Include, type LinkKind, type Locale } from '@musicweb/shared';
 import { BudgetExceededError, consume } from './budget.js';
 import { recommendableLinks } from './catalog.js';
 import type { EventSink } from './events.js';
@@ -62,7 +62,8 @@ export type PlaylistErrorReason =
   | 'noSpare'
   | 'blocked'
   | 'tooFast'
-  | 'accountDeleted';
+  | 'accountDeleted'
+  | 'consentRequired';
 
 /**
  * 쓰기 전 계정 확인. 사용자 데이터를 쓰는 모든 함수(만들기·바꾸기·저장·자세한 이유)가 부른다.
@@ -77,6 +78,15 @@ export async function assertNotBlocked(db: Firestore, uid: string): Promise<void
   ]);
   if (deletion.exists) throw new PlaylistError('accountDeleted');
   if (user.get('blocked') === true) throw new PlaylistError('blocked');
+}
+
+/**
+ * 약관 동의 확인 (SPEC 4.12, T25, D-060). 지금 판(TERMS_VERSION)에 동의한 사용자만 만든다.
+ * 판이 바뀌면 다시 동의해야 한다. 한도를 쓰기 전에 막는다.
+ */
+export async function assertConsented(db: Firestore, uid: string): Promise<void> {
+  const version = (await db.doc(`users/${uid}`).get()).get('consentVersion') as unknown;
+  if (version !== TERMS_VERSION) throw new PlaylistError('consentRequired');
 }
 
 /** 한 사용자의 만들기 최소 간격 (SPEC 4.7 남용 방지, T24) */
@@ -155,6 +165,9 @@ export async function createPlaylist(
 
   // 0-1. 관리자가 차단한 계정은 만들 수 없다(SPEC 4.11, T22). 한도도 쓰지 않는다
   await assertNotBlocked(db, uid);
+
+  // 0-1b. 지금 약관에 동의하지 않았으면 만들 수 없다(T25). 한도도 쓰지 않는다
+  await assertConsented(db, uid);
 
   // 0-2. AI 없이 못 읽는 문장은 한도를 쓰지 않고 다시 묻는다(T22b)
   const early = await deps.rejectBeforeLimit?.(input.text, input.locale);

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MusicService, PlayerEvents } from '@musicweb/shared';
+import { TERMS_VERSION, type MusicService, type PlayerEvents } from '@musicweb/shared';
 import {
   ApiError,
   type CreateResult,
@@ -67,6 +67,7 @@ const ME: MyAccount = {
   ],
   usage: { playlists: { used: 3, limit: 10 } },
   resetAt: '2026-11-30T08:00:00.000Z',
+  consented: true,
 };
 
 function fakeApi(over: Partial<MusicwebApi> = {}, signedIn = true) {
@@ -94,6 +95,7 @@ function fakeApi(over: Partial<MusicwebApi> = {}, signedIn = true) {
     }),
     admin: vi.fn(async () => ({})),
     me: vi.fn(async () => ME),
+    consent: vi.fn(async () => {}),
     deleteAccount: vi.fn(async () => {}),
     createFromSong: vi.fn(async () => ok([1, 2, 3].map((n) => item(n)))),
     explain: vi.fn(async () => ({ 'song-1': 'Detail one', 'song-2': 'Detail <b>two</b>' })),
@@ -335,6 +337,7 @@ describe('플레이어 정리', () => {
       },
       admin: async () => ({}),
       me: async () => ME,
+      consent: async () => {},
       deleteAccount: async () => {},
       createFromSong: async () => ok([item(1)]),
       suggest: async () => [],
@@ -525,6 +528,8 @@ describe('관리자 화면 /admin (T22)', () => {
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
       adminOverview: vi.fn(async () => overview),
       admin: vi.fn(async () => ({})),
+      // 약관 동의 여부(T25)는 모든 화면에서 읽는다
+      me: vi.fn(async () => ME),
       ...over,
     } as unknown as MusicwebApi;
     render(
@@ -894,4 +899,150 @@ describe('내 재생목록 /me (T24)', () => {
       expect(screen.getByRole('alert').textContent).toContain(text);
     },
   );
+});
+
+describe('약관 동의 (T25, SPEC 4.12)', () => {
+  it('동의 전에는 위쪽에 안내가 뜨고 만들기를 부르지 않는다 → 동의하면 안내가 사라지고 만들 수 있다', async () => {
+    let consented = false;
+    const api = fakeApi({
+      me: vi.fn(async () => ({ ...ME, consented })),
+      consent: vi.fn(async () => {
+        consented = true;
+      }),
+    });
+    const banner = await screen.findByTestId('consent');
+    expect(banner.textContent).toContain('YouTube Terms of Service');
+    expect(
+      screen.getByRole('link', { name: 'YouTube Terms of Service' }).getAttribute('href'),
+    ).toBe('https://www.youtube.com/t/terms');
+    await ask();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Agree to the terms at the top of the page to make a set.',
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('consent-agree'));
+    });
+    expect(api.consent).toHaveBeenCalledWith(TERMS_VERSION);
+    await waitFor(() => expect(screen.queryByTestId('consent')).toBeNull());
+    await ask();
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('이미 동의했으면 안내가 없다, 로그인 안 했으면 안내도 없다', async () => {
+    fakeApi();
+    await screen.findByTestId('limits-left');
+    expect(screen.queryByTestId('consent')).toBeNull();
+    cleanup();
+    fakeApi({}, false);
+    expect(screen.queryByTestId('consent')).toBeNull();
+  });
+
+  it('동의 저장이 실패하면 다시 누르라는 안내, 서버가 동의 필요로 거부하면 동의 안내 문구', async () => {
+    fakeApi({
+      me: vi.fn(async () => ({ ...ME, consented: false })),
+      consent: vi.fn(async () => {
+        throw new ApiError('internal');
+      }),
+    });
+    const agree = await screen.findByTestId('consent-agree');
+    await act(async () => {
+      fireEvent.click(agree);
+    });
+    expect(screen.getByRole('alert').textContent).toBe(
+      "Couldn't save your agreement. Please try again.",
+    );
+    cleanup();
+
+    // 화면은 동의했다고 알았는데 서버가 거부(그사이 약관 판이 바뀜) → 위쪽 동의 안내가 뜬다
+    let consented = true;
+    fakeApi({
+      me: vi.fn(async () => ({ ...ME, consented })),
+      create: vi.fn(async () => {
+        consented = false;
+        throw new ApiError('failed-precondition', { reason: 'consentRequired' });
+      }),
+    });
+    await screen.findByTestId('limits-left');
+    expect(screen.queryByTestId('consent')).toBeNull();
+    await ask();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Agree to the terms at the top of the page to make a set.',
+    );
+    expect(await screen.findByTestId('consent')).toBeTruthy();
+  });
+
+  it('열어 둔 화면의 약관 판이 예전 것이면(termsChanged) 새로고침 안내', async () => {
+    fakeApi({
+      me: vi.fn(async () => ({ ...ME, consented: false })),
+      consent: vi.fn(async () => {
+        throw new ApiError('failed-precondition', { reason: 'termsChanged' });
+      }),
+    });
+    const agree = await screen.findByTestId('consent-agree');
+    await act(async () => {
+      fireEvent.click(agree);
+    });
+    expect(screen.getByRole('alert').textContent).toContain(
+      'The terms were just updated. Reload the page to read the new version.',
+    );
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+  });
+});
+
+describe('약관 화면과 하단 링크 (T25)', () => {
+  function showAt(path: string) {
+    music = fakeMusic();
+    const api = {
+      onUser: (cb: (u: null) => void) => {
+        cb(null);
+        return () => {};
+      },
+      siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
+      suggest: vi.fn(async () => []),
+      status: vi.fn(() => new Promise(() => {})),
+      getPlaylist: vi.fn(() => new Promise(() => {})),
+    } as unknown as MusicwebApi;
+    render(
+      <I18nProvider>
+        <App api={api} music={music.service} path={path} />
+      </I18nProvider>,
+    );
+  }
+
+  it.each(['/', '/status', '/me', '/admin', '/p/abc', '/privacy', '/terms'])(
+    '%s 하단에 개인정보 처리방침·이용약관 링크와 음악 데이터 출처',
+    (path) => {
+      showAt(path);
+      const footer = screen.getByRole('contentinfo');
+      const links = [...footer.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+      expect(links).toEqual(
+        expect.arrayContaining([
+          '/privacy',
+          '/terms',
+          'https://listenbrainz.org',
+          'https://musicbrainz.org',
+          'https://www.wikidata.org',
+          'https://www.last.fm',
+        ]),
+      );
+      expect(footer.textContent).toContain('not YouTube');
+    },
+  );
+
+  it('/privacy는 처방침, /terms는 약관을 화면 언어로 보여 주고, 하단 링크로 화면만 바뀐다', () => {
+    showAt('/privacy');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Privacy Policy');
+    expect(
+      screen.getAllByRole('link', { name: 'Google Privacy Policy' })[0]?.getAttribute('href'),
+    ).toBe('http://www.google.com/policies/privacy');
+    fireEvent.click(screen.getByRole('button', { name: '한국어' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('개인정보 처리방침');
+    fireEvent.click(screen.getByRole('link', { name: '이용약관' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('이용약관');
+    expect(window.location.pathname).toBe('/terms');
+    window.history.pushState(null, '', '/');
+    fireEvent.click(screen.getByRole('button', { name: 'EN' }));
+  });
 });

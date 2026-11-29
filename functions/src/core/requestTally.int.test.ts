@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clearFirestore, emulatorDb } from '../testing/emulator.js';
+import { agreeToTerms, clearFirestore, emulatorDb } from '../testing/emulator.js';
 import type { EventInput, EventSink } from './events.js';
 import { createPlaylist, type CreateDeps } from './playlists.js';
 import type { RecommendResult } from './recommend.js';
@@ -135,6 +135,10 @@ describe('실패한 이름 — 저장 시각과 그만 찾기', () => {
 });
 
 describe('만들기 흐름에서', () => {
+  // 만들기는 약관에 동의한 사용자만(T25)
+  beforeEach(async () => {
+    for (const uid of ['alice', 'bob']) await agreeToTerms(uid, db);
+  });
   const events: EventInput[] = [];
   const sink: EventSink = { record: async (e) => void events.push(e) };
   const ok: RecommendResult = {

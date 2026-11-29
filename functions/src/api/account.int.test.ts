@@ -2,6 +2,7 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { firestoreLastfmCache } from '../adapters/lastfm.js';
+import { TERMS_VERSION } from '@musicweb/shared';
 import { deleteAuthUser } from '../core/account.js';
 import { runPurge } from '../jobs/purge.js';
 import { seedDemoCatalog } from '../testing/demoCatalog.js';
@@ -102,6 +103,75 @@ describe('account-me (T24)', () => {
   it('로그인하지 않으면 unauthenticated', async () => {
     expect((await callFunction('account-me', {})).error?.status).toBe('UNAUTHENTICATED');
     expect((await callFunction('account-deleteAccount', {})).error?.status).toBe('UNAUTHENTICATED');
+    expect((await callFunction('account-consent', { version: TERMS_VERSION })).error?.status).toBe(
+      'UNAUTHENTICATED',
+    );
+  });
+});
+
+describe('약관 동의 account-consent (T25, SPEC 4.12, D-060)', () => {
+  const usageDocs = async (uid: string) => (await db.collection(`users/${uid}/usage`).get()).size;
+  const owned = async (uid: string) =>
+    (await db.collection('playlists').where('ownerUid', '==', uid).get()).size;
+
+  it('동의 전에는 만들기 거부(한도도 안 씀) → 지금 판에 동의하면 만들 수 있다', async () => {
+    const me = await googleSignIn('new@example.com', { agree: false });
+    const before = await callFunction('account-me', {}, me.token);
+    expect((before.result as { consented: boolean }).consented).toBe(false);
+
+    const r = await callFunction('playlists-create', { text: REQUEST, locale: 'en' }, me.token);
+    expect(r.error?.status).toBe('FAILED_PRECONDITION');
+    expect(r.error?.details).toEqual({ reason: 'consentRequired' });
+    expect(await owned(me.uid)).toBe(0);
+    expect(await usageDocs(me.uid)).toBe(0);
+
+    const ok = await callFunction('account-consent', { version: TERMS_VERSION }, me.token);
+    expect(ok.error).toBeUndefined();
+    const user = (await db.doc(`users/${me.uid}`).get()).data();
+    expect(user?.consentVersion).toBe(TERMS_VERSION);
+    expect(user?.consentAt).toBeDefined();
+    const after = await callFunction('account-me', {}, me.token);
+    expect((after.result as { consented: boolean }).consented).toBe(true);
+    await makePlaylist(me.token);
+    expect(await owned(me.uid)).toBe(1);
+  });
+
+  it('예전 판에 동의한 사용자는 다시 동의해야 하고, 예전 판으로는 동의할 수 없다', async () => {
+    const me = await googleSignIn('old@example.com', { agree: false });
+    await db.doc(`users/${me.uid}`).set({ consentVersion: '2000-01-01' });
+    const r = await callFunction('playlists-create', { text: REQUEST, locale: 'en' }, me.token);
+    expect(r.error?.details).toEqual({ reason: 'consentRequired' });
+
+    const stale = await callFunction('account-consent', { version: '2000-01-01' }, me.token);
+    expect(stale.error?.status).toBe('FAILED_PRECONDITION');
+    expect(stale.error?.details).toEqual({ reason: 'termsChanged' });
+    expect((await db.doc(`users/${me.uid}`).get()).get('consentVersion')).toBe('2000-01-01');
+    expect((await callFunction('account-consent', { nope: 1 }, me.token)).error?.status).toBe(
+      'INVALID_ARGUMENT',
+    );
+    // 판 길이 경계: 32자까지 받고(지금 판이 아니라 termsChanged), 33자는 입력 오류
+    const v32 = await callFunction('account-consent', { version: 'x'.repeat(32) }, me.token);
+    expect(v32.error?.details).toEqual({ reason: 'termsChanged' });
+    const v33 = await callFunction('account-consent', { version: 'x'.repeat(33) }, me.token);
+    expect(v33.error?.status).toBe('INVALID_ARGUMENT');
+  });
+
+  it('차단 계정은 동의를 기록할 수 없고, 동의 전 차단 계정의 만들기는 차단이 먼저 나온다', async () => {
+    const me = await googleSignIn('blocked@example.com', { agree: false });
+    await db.doc(`users/${me.uid}`).set({ blocked: true });
+    const c = await callFunction('account-consent', { version: TERMS_VERSION }, me.token);
+    expect(c.error?.details).toEqual({ reason: 'blocked' });
+    expect((await db.doc(`users/${me.uid}`).get()).get('consentVersion')).toBeUndefined();
+    const r = await callFunction('playlists-create', { text: REQUEST, locale: 'en' }, me.token);
+    expect(r.error?.details).toEqual({ reason: 'blocked' });
+  });
+
+  it('지운 계정의 남은 토큰으로는 동의를 기록하지 않는다(사용자 문서가 다시 생기지 않음)', async () => {
+    const me = await googleSignIn('gone@example.com');
+    expect((await callFunction('account-deleteAccount', {}, me.token)).error).toBeUndefined();
+    const r = await callFunction('account-consent', { version: TERMS_VERSION }, me.token);
+    expect(r.error?.details).toEqual({ reason: 'accountDeleted' });
+    expect((await db.doc(`users/${me.uid}`).get()).exists).toBe(false);
   });
 });
 
