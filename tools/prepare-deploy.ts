@@ -10,21 +10,13 @@
  * --check는 이 컴퓨터의 Node로 불러온다. 실제 실행은 Node 22(functions engines)라 문법 차이는 esbuild target(node22)이 막는다.
  * 3. firebase.json을 복사해 functions 위치만 .deploy/functions로 바꾼 firebase.deploy.json을 만든다
  *    (에뮬레이터·테스트는 계속 firebase.json과 functions/를 쓴다).
- * --check: 배포 묶음을 임시 폴더에 npm으로 설치하고(실행 의존성만) lib/index.js를 불러 와 깨지지 않는지 본다.
+ * 묶음 폴더에 실행 의존성만 npm으로 설치한다(firebase deploy가 함수 목록을 읽는 데 필요, 올릴 때는 빠짐).
+ * --check: 그 상태로 lib/index.js를 불러 와 깨지지 않는지 본다.
  *
  * 비밀값은 다루지 않는다(Secret Manager, docs/OPERATIONS.md). 이 도구는 값의 내용을 출력하지 않는다.
  */
 import { execFileSync } from 'node:child_process';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -234,32 +226,25 @@ function main(): void {
   writeFileSync(DEPLOY_CONFIG, `${JSON.stringify(deployFirebaseJson(fj), null, 2)}\n`);
   console.log(`배포 묶음: ${DEPLOY_DIR}, 설정: ${DEPLOY_CONFIG} (프로젝트 ${projectId})`);
 
+  // firebase deploy는 묶음 폴더의 node_modules에서 firebase-functions를 찾아 함수 목록을 읽는다.
+  // 없으면 "Failed to find location of Firebase Functions SDK"로 멈춘다. 올릴 때는 ignore로 빠진다.
+  execFileSync('npm', ['install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], {
+    cwd: DEPLOY_DIR,
+    stdio: 'inherit',
+  });
+
   if (check) {
-    const tmp = mkdtempSync(join(tmpdir(), 'musicweb-deploy-check-'));
-    try {
-      cpSync(DEPLOY_DIR, tmp, { recursive: true });
-      execFileSync(
-        'npm',
-        ['install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'],
-        {
-          cwd: tmp,
-          stdio: 'inherit',
-        },
-      );
-      // 실행 의존성만으로 묶음이 불러와지는지(빠진 패키지가 없는지). 함수를 실행하지는 않는다.
-      execFileSync(
-        process.execPath,
-        [
-          '--input-type=module',
-          '-e',
-          `await import(${JSON.stringify(pathToFileURL(join(tmp, 'lib/index.js')).href)})`,
-        ],
-        { cwd: tmp, stdio: 'inherit', env: { ...process.env, GCLOUD_PROJECT: projectId } },
-      );
-      console.log('확인: 실행 의존성만으로 functions 묶음을 불러왔습니다');
-    } finally {
-      rmSync(tmp, { recursive: true, force: true });
-    }
+    // 실행 의존성만으로 묶음이 불러와지는지(빠진 패키지가 없는지). 함수를 실행하지는 않는다.
+    execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `await import(${JSON.stringify(pathToFileURL(join(DEPLOY_DIR, 'lib/index.js')).href)})`,
+      ],
+      { cwd: DEPLOY_DIR, stdio: 'inherit', env: { ...process.env, GCLOUD_PROJECT: projectId } },
+    );
+    console.log('확인: 실행 의존성만으로 functions 묶음을 불러왔습니다');
   }
   console.log(
     `다음(사람이 직접): pnpm exec firebase deploy --config ${DEPLOY_CONFIG} --project ${alias}`,

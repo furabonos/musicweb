@@ -113,10 +113,13 @@
    MB_CONTACT=https://tunetrail.web.app
    ```
 
-5. **비밀값** (Secret Manager). 함수가 연결하는 5개는 모두 있어야 배포된다. 아직 안 쓰는 것은 `none`을 넣는다(코드가 없음으로 다룬다).
+5. **비밀값** (Secret Manager). `functions/src/config/secret-names.ts`의 8개는 모두 있어야 배포된다(없으면 `have no value for the secret …`로 멈춤). 아직 안 쓰는 것은 `none`을 넣는다(코드가 없음으로 다룬다).
 
    ```
    ! pnpm exec firebase functions:secrets:set YOUTUBE_API_KEY --project prod
+   ! printf none | pnpm exec firebase functions:secrets:set OAUTH_CLIENT_ID --project prod --data-file -
+   ! printf none | pnpm exec firebase functions:secrets:set OAUTH_CLIENT_SECRET --project prod --data-file -
+   ! printf none | pnpm exec firebase functions:secrets:set TOKEN_ENC_KEY --project prod --data-file -
    ! openssl rand -base64 32 | tr -d '\n' | pnpm exec firebase functions:secrets:set ACTOR_HASH_KEY --project prod --data-file -
    ! printf none | pnpm exec firebase functions:secrets:set ANTHROPIC_API_KEY --project prod --data-file -
    ! printf none | pnpm exec firebase functions:secrets:set LASTFM_API_KEY --project prod --data-file -
@@ -128,9 +131,9 @@
    - AI 키를 나중에 넣으면 같은 명령으로 값을 바꾸고 다시 배포한다(D-039: 그 전에는 AI 없는 방식).
 
 6. **배포 준비**: `pnpm deploy:prepare prod --check`
-   - 설정 검사 → functions 빌드 → 화면 빌드와 비밀값 검사(`scan:bundle`) → `.deploy/functions`(묶지 않은 패키지만 정확한 버전으로 적은 package.json) → `firebase.deploy.json`(빌드 단계 없음)
+   - 설정 검사 → functions 빌드 → 화면 빌드와 비밀값 검사(`scan:bundle`) → `.deploy/functions`(묶지 않은 패키지만 정확한 버전으로 적은 package.json, 그 실행 의존성을 설치한 node_modules: `firebase deploy`가 함수 목록을 읽는 데 필요하고 올릴 때는 빠짐) → `firebase.deploy.json`(빌드 단계 없음)
    - 설정을 바꿨으면 배포 전에 이 명령을 다시 돌린다(배포는 이때 만든 결과를 그대로 올린다).
-   - `--check`는 그 묶음을 임시 폴더에 npm으로 설치해 불러와 본다. 배포하지 않는다.
+   - `--check`는 그 묶음을 실행 의존성만으로 불러와 본다. 배포하지 않는다.
 7. **배포** (사람이 직접): `pnpm exec firebase deploy --config firebase.deploy.json --project prod`
    - 화면은 Hosting 사이트 `tunetrail`(https://tunetrail.web.app)에 올라간다. `deploy:prepare`가 배포 설정에 `site`를 넣는다(D-054).
    - 처음 배포는 API 사용 설정·권한 질문이 나올 수 있다. 읽고 답한다.
