@@ -27,6 +27,8 @@ export function Picker({
   const changeRef = useRef<HTMLButtonElement>(null);
   const [q, setQ] = useState('');
   const [options, setOptions] = useState<SongSuggestion[]>([]);
+  // 지금 options가 어느 검색어의 답인지. 답이 0건일 때만 "목록에 없음" 안내를 띄운다(실패·기다리는 중에는 안 띄움)
+  const [answered, setAnswered] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [song, setSong] = useState<SongSuggestion | null>(null);
@@ -43,9 +45,14 @@ export function Picker({
         .then((items) => {
           if (!live) return;
           setOptions(items);
+          setAnswered(q);
           setActive(-1);
         })
-        .catch(() => live && setOptions([]));
+        .catch(() => {
+          if (!live) return;
+          setOptions([]);
+          setAnswered(null);
+        });
     }, DEBOUNCE_MS);
     return () => {
       live = false;
@@ -61,6 +68,7 @@ export function Picker({
   }, [song]);
 
   const shown = song || !open || q.trim().length < 2 ? [] : options;
+  const noMatch = !song && open && q.trim().length >= 2 && answered === q && options.length === 0;
   const optionId = (i: number) => `${baseId}-opt-${i}`;
 
   function choose(s: SongSuggestion) {
@@ -166,6 +174,12 @@ export function Picker({
                 </li>
               ))}
             </ul>
+          )}
+          {noMatch && (
+            // 첫 화면 문단(p) 큰 글자 모양을 받지 않게 div
+            <div className="picker-nomatch" role="status">
+              {t('picker.noMatch')}
+            </div>
           )}
         </div>
         <label className="picker-count">

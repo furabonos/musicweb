@@ -272,5 +272,6 @@
   "footer.data": "곡 정보 출처:",
   "footer.dataNote": "(태그 CC BY-NC-SA · YouTube 아님)",
   "consent.reload": "약관이 방금 바뀌었어요. 새로고침해서 새 약관을 읽어 주세요.",
-  "consent.reloadButton": "새로고침"
+  "consent.reloadButton": "새로고침",
+  "picker.noMatch": "아직 곡 목록에 없어요. 아래 검색창에 문장으로 적어 주시면 찾아볼게요. (예: “Central Cee의 Doja 같은 노래”)"
 }

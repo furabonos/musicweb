@@ -30,3 +30,10 @@ test('로그인 안 했으면 만들기를 눌렀을 때 로그인 안내가 화
   await expect(notice).toHaveText('Sign in to build a playlist.');
   await expect(notice).toBeInViewport({ ratio: 1 });
 });
+
+test('곡 목록에 없는 이름이면 검색창에 문장으로 적으라는 안내', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('combobox', { name: 'Song or artist' }).fill('Nobody Knows This');
+  await expect(page.getByText(/^Not in our song list yet\./)).toBeVisible();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+});

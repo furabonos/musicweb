@@ -272,5 +272,6 @@
   "footer.data": "Song info:",
   "footer.dataNote": "(tags CC BY-NC-SA · not YouTube)",
   "consent.reload": "The terms were just updated. Reload the page to read the new version.",
-  "consent.reloadButton": "Reload"
+  "consent.reloadButton": "Reload",
+  "picker.noMatch": "Not in our song list yet. Describe it in the box below (for example “songs like Doja by Central Cee”) and we'll look it up."
 }

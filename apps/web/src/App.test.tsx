@@ -592,6 +592,28 @@ describe('관리자 화면 /admin (T22)', () => {
 });
 
 describe('곡 고르기 (T33)', () => {
+  it('찾은 곡이 0건이면 검색창에 문장으로 적으라는 안내, 곡이 나오거나 찾기에 실패하면 안내 없음', async () => {
+    const suggest = vi.fn(async (q: string) => {
+      if (q === 'boom') throw new Error('down');
+      return q.toLowerCase().startsWith('do')
+        ? [{ songId: 's-doja', artist: 'Central Cee', title: 'Doja', releaseYear: 2022 }]
+        : [];
+    });
+    fakeApi({ suggest });
+    const box = screen.getByRole('combobox', { name: 'Song or artist' });
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    expect((await screen.findByRole('status')).textContent).toBe(
+      "Not in our song list yet. Describe it in the box below (for example “songs like Doja by Central Cee”) and we'll look it up.",
+    );
+    fireEvent.change(box, { target: { value: 'Doj' } });
+    await screen.findByRole('option', { name: /Doja/ });
+    expect(screen.queryByText(/Not in our song list yet/)).toBeNull();
+    fireEvent.change(box, { target: { value: 'boom' } });
+    await waitFor(() => expect(suggest).toHaveBeenCalledWith('boom'));
+    await act(async () => {});
+    expect(screen.queryByText(/Not in our song list yet/)).toBeNull();
+  });
+
   it('곡 찾기 → 고르기 → 곡 수 15 → 라이브 → 만들기: 해석 없이 곡 ID로 부른다', async () => {
     const api = fakeApi();
     fireEvent.change(screen.getByRole('combobox', { name: 'Song or artist' }), {

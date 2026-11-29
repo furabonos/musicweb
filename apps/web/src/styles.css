@@ -490,6 +490,13 @@ h4 {
   color: var(--error-text);
 }
 
+/* 곡 고르기: 목록에 없음 안내 */
+.picker-nomatch {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
 /* 약관 동의 안내 (T25) */
 .consent {
   padding-top: 8px;
