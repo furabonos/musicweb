@@ -610,6 +610,34 @@ a.btn-ghost {
 .ops-log a {
   color: var(--accent);
 }
+/* 오늘 남은 만들기 횟수 (T24) */
+.limits-left {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+/* 내 재생목록 /me (T24) */
+.me-playlists {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.me-playlists li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.me-playlists li:first-child {
+  border-top: 0;
+}
+.me-meta {
+  font-size: 13px;
+  color: var(--faint);
+}
 .status-empty {
   color: var(--faint);
   margin: 0;

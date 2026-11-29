@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FAKE_REASON } from '../dev/fakeWorld.js';
 import { seedDemoCatalog } from '../testing/demoCatalog.js';
 import {
+  allowNextCreate,
   callFunction,
   clearAuth,
   clearFirestore,
@@ -31,7 +32,9 @@ interface Created {
   unsupported: string[];
 }
 
+/** 만들기. 한 시험 안의 여러 번 만들기가 10초 간격(T24)에 걸리지 않게 먼저 풀어 둔다 */
 async function create(token: string, text = REQUEST, locale = 'en') {
+  await allowNextCreate(db);
   return callFunction('playlists-create', { text, locale }, token);
 }
 
@@ -140,11 +143,8 @@ describe('playlists-create (가짜 AI·음악 데이터)', () => {
     await createOk(token);
   });
 
-  it('로그인 안 함 → unauthenticated, 관리자 아님 → permission-denied (D-015)', async () => {
+  it('로그인 안 함 → unauthenticated, 재생목록 안 만듦 (관리자만이던 D-015는 T24에서 해제)', async () => {
     expect((await create('')).error?.status).toBe('UNAUTHENTICATED');
-    const { token } = await googleSignIn('someone@example.com');
-    const r = await create(token);
-    expect(r.error?.status).toBe('PERMISSION_DENIED');
     expect((await db.collection('playlists').get()).size).toBe(0);
   });
 
@@ -617,5 +617,59 @@ describe('자세한 이유 playlists-explain (T34, D-050)', () => {
     const before = (await usageRef.get()).get('explains') as number;
     await callFunction('playlists-explain', { id: out.id }, owner.token);
     expect((await usageRef.get()).get('explains')).toBe(before);
+  });
+});
+
+describe('로그인한 누구나 만들기와 사용자별 한도 (T24, SPEC 4.7)', () => {
+  const today = () =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date());
+
+  it('관리자가 아닌 Google 계정도 만들 수 있다 (D-015 해제)', async () => {
+    const { token } = await googleSignIn('someone@example.com');
+    expect((await createOk(token)).items).toHaveLength(10);
+  });
+
+  it('로그인하지 않으면 unauthenticated', async () => {
+    const r = await callFunction('playlists-create', { text: REQUEST, locale: 'en' });
+    expect(r.error?.status).toBe('UNAUTHENTICATED');
+  });
+
+  it('사용자 A 11번째 만들기 거부, 같은 시각 B는 성공', async () => {
+    const a = await googleSignIn('a@example.com');
+    const b = await googleSignIn('b@example.com');
+    // A는 오늘 이미 10번(기본 한도) 만들었다
+    await db.doc(`users/${a.uid}/usage/${today()}`).set({ playlists: 10 });
+    const r = await create(a.token);
+    expect(r.error?.status).toBe('RESOURCE_EXHAUSTED');
+    expect(r.error?.details).toMatchObject({
+      reason: 'limit',
+      scope: 'user',
+      counter: 'playlists',
+    });
+    expect(Date.parse(String(r.error?.details?.resetAt))).toBeGreaterThan(Date.now());
+    expect((await createOk(b.token)).items).toHaveLength(10);
+    // A의 한도 소진은 B의 사용량에 영향이 없다
+    expect((await db.doc(`users/${b.uid}/usage/${today()}`).get()).get('playlists')).toBe(1);
+  });
+
+  it('10초 안 두 번째 요청 거부(한도는 쓰지 않음), 10초가 지나면 된다', async () => {
+    const { token, uid } = await googleSignIn('fast@example.com');
+    await createOk(token);
+    const second = await callFunction('playlists-create', { text: REQUEST, locale: 'en' }, token);
+    expect(second.error?.status).toBe('RESOURCE_EXHAUSTED');
+    expect(second.error?.details).toEqual({ reason: 'tooFast' });
+    expect((await db.doc(`users/${uid}/usage/${today()}`).get()).get('playlists')).toBe(1);
+    // 다른 사용자는 막히지 않는다
+    const other = await googleSignIn('other@example.com');
+    const third = await callFunction(
+      'playlists-create',
+      { text: REQUEST, locale: 'en' },
+      other.token,
+    );
+    expect(third.error).toBeUndefined();
+    // 11초 전으로 옮기면 다시 된다
+    await db.doc(`users/${uid}`).update({ lastCreateAt: new Date(Date.now() - 11_000) });
+    const fourth = await callFunction('playlists-create', { text: REQUEST, locale: 'en' }, token);
+    expect(fourth.error).toBeUndefined();
   });
 });

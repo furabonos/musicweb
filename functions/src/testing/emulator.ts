@@ -1,5 +1,5 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 /** 통합 테스트 도우미 (배포 빌드에서 빠짐): 에뮬레이터 Firestore와 전체 지우기. */
 export const projectId = process.env.GCLOUD_PROJECT ?? 'demo-musicweb';
@@ -74,4 +74,13 @@ export async function callFunction(
     body: JSON.stringify({ data }),
   });
   return { status: res.status, ...((await res.json()) as object) };
+}
+
+/**
+ * 10초 간격 제한(T24)을 시험에서 건너뛴다: 모든 사용자의 마지막 만들기 시각을 지운다.
+ * 한 시험에서 여러 번 만드는 경우에만 쓴다. 간격 자체는 playlists.int.test.ts가 따로 확인한다.
+ */
+export async function allowNextCreate(db = emulatorDb()) {
+  const users = await db.collection('users').where('lastCreateAt', '!=', null).get();
+  await Promise.all(users.docs.map((d) => d.ref.update({ lastCreateAt: FieldValue.delete() })));
 }

@@ -1,4 +1,4 @@
-import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import type { Include, LinkKind, Locale } from '@musicweb/shared';
 import { BudgetExceededError, consume } from './budget.js';
 import { recommendableLinks } from './catalog.js';
@@ -54,12 +54,57 @@ export type CreateOutcome =
   | { ok: false; reason: ParseFailReason | SeedFailReason };
 
 export type PlaylistErrorReason =
-  'notFound' | 'notOwner' | 'alreadySaved' | 'badPosition' | 'lastSong' | 'noSpare' | 'blocked';
+  | 'notFound'
+  | 'notOwner'
+  | 'alreadySaved'
+  | 'badPosition'
+  | 'lastSong'
+  | 'noSpare'
+  | 'blocked'
+  | 'tooFast'
+  | 'accountDeleted';
 
-/** 관리자가 차단한 계정은 재생목록을 만들거나 바꾸거나 저장하지 못한다 (T22, D-043) */
+/**
+ * 쓰기 전 계정 확인. 사용자 데이터를 쓰는 모든 함수(만들기·바꾸기·저장·자세한 이유)가 부른다.
+ * - 관리자가 차단한 계정은 막는다 (T22, D-043).
+ * - 지운 계정은 막는다 (T24, D-059): 로그인 계정을 지워도 이미 받은 토큰은 최대 1시간 쓸 수 있어서,
+ *   삭제 표시(accountDeletions)가 남아 있는 동안은 데이터를 다시 만들지 못하게 한다.
+ */
 export async function assertNotBlocked(db: Firestore, uid: string): Promise<void> {
-  if ((await db.doc(`users/${uid}`).get()).get('blocked') === true) {
-    throw new PlaylistError('blocked');
+  const [user, deletion] = await Promise.all([
+    db.doc(`users/${uid}`).get(),
+    db.doc(`accountDeletions/${uid}`).get(),
+  ]);
+  if (deletion.exists) throw new PlaylistError('accountDeleted');
+  if (user.get('blocked') === true) throw new PlaylistError('blocked');
+}
+
+/** 한 사용자의 만들기 최소 간격 (SPEC 4.7 남용 방지, T24) */
+export const CREATE_INTERVAL_MS = 10_000;
+
+/**
+ * 10초에 1회 (SPEC 4.7, T24). 한도 확인(consume)과 같은 자리(AI 호출 전)에서 확인하고(D-031),
+ * 한도·긴급 정지를 통과한 만들기만 시각을 남긴다(거부된 시도는 다음 시도를 막지 않는다).
+ * 만들기 함수는 한 번에 하나만 돌아(maxInstances 1, concurrency 1) 확인과 기록 사이에 끼어드는 요청이 없다.
+ */
+export async function assertCreateInterval(db: Firestore, uid: string, now: Date): Promise<void> {
+  const last = (await db.doc(`users/${uid}`).get()).get('lastCreateAt') as Timestamp | undefined;
+  if (last && now.getTime() - last.toMillis() < CREATE_INTERVAL_MS) {
+    throw new PlaylistError('tooFast');
+  }
+}
+
+/** 마지막 만들기 시각 기록. 한도는 이미 썼으므로 기록이 실패해도 만들기는 계속하고 오류만 남긴다 */
+async function recordCreateAt(db: Firestore, events: EventSink, uid: string, now: Date) {
+  try {
+    await db.doc(`users/${uid}`).set({ lastCreateAt: Timestamp.fromDate(now) }, { merge: true });
+  } catch (err) {
+    await events.record({
+      type: 'error',
+      attrs: { code: errName(err), where: 'playlists.create_interval' },
+      outcome: 'error',
+      actorUid: uid,
+    });
   }
 }
 
@@ -115,6 +160,9 @@ export async function createPlaylist(
   const early = await deps.rejectBeforeLimit?.(input.text, input.locale);
   if (early && !early.ok) return { ok: false, reason: early.reason };
 
+  // 0-3. 사용자별 10초에 1회(T24). 한도와 같이 AI 호출 전에 막는다
+  await assertCreateInterval(db, uid, now);
+
   // 1. 한도·긴급 정지 먼저 (AI 호출 전). AI가 해석에 실패해도 1회로 센다(AI 비용은 이미 썼으므로).
   try {
     await consume(db, { user: { uid, counters: { playlists: 1 } }, feature: 'create', now });
@@ -136,6 +184,7 @@ export async function createPlaylist(
     }
     throw err;
   }
+  await recordCreateAt(db, events, uid, now);
 
   // 2. 요청 해석
   const parsed = await deps.parse(input.text, input.locale);

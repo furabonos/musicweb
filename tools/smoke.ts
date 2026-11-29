@@ -4,7 +4,7 @@
  *   node --experimental-strip-types tools/smoke.ts <프로젝트 ID> [지역(기본 us-central1)]
  *
  * 로그인 없이 부를 수 있는 함수(누구나 여는 화면이 부름)를 중심으로 본다. 요청 본문은 비어 있어 데이터를 바꾸지 않는다.
- * 관리자 아닌 계정의 만들기 거부(D-015)는 로그인한 브라우저가 필요해 docs/OPERATIONS.md의 손 확인으로 한다.
+ * 로그인한 사용자의 만들기·10초 간격·계정 삭제(T24)는 로그인한 브라우저가 필요해 docs/OPERATIONS.md의 손 확인으로 한다.
  */
 import { pathToFileURL } from 'node:url';
 
@@ -18,6 +18,8 @@ export const SMOKE_CALLABLES = [
   'playlists-create',
   'playlists-explain',
   'account-syncClaims',
+  'account-me',
+  'account-deleteAccount',
   'admin-overview',
 ] as const;
 

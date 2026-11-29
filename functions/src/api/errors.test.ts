@@ -33,6 +33,9 @@ describe('toHttpsError: 서버 오류 → 화면용 오류 코드', () => {
     ['alreadySaved', 'failed-precondition'],
     ['lastSong', 'failed-precondition'],
     ['noSpare', 'failed-precondition'],
+    ['blocked', 'permission-denied'],
+    ['tooFast', 'resource-exhausted'],
+    ['accountDeleted', 'unauthenticated'],
   ] as const)('재생목록 거부 %s → %s + 이유', (reason, code) => {
     const e = toHttpsError(new PlaylistError(reason));
     expect(e.code).toBe(code);

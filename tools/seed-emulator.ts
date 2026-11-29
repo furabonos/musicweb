@@ -127,10 +127,20 @@ export async function seedPlaylist(
 
 /** e2e용: config/runtime의 필드를 바꾼다(다른 필드는 그대로). savingMode: 오늘(태평양) 절약 모드 켜기(T22b) */
 export async function setRuntime(
-  fields: { youtubeOpenLink?: 'direct' | 'fallback'; savingMode?: boolean },
+  fields: {
+    youtubeOpenLink?: 'direct' | 'fallback';
+    savingMode?: boolean;
+    /** 사용자 하루 만들기 한도(T24) */
+    userPlaylists?: number;
+  },
   host = '127.0.0.1:8080',
 ) {
   const doc: Record<string, unknown> = {};
+  const mask: string[] = [];
+  if (fields.userPlaylists !== undefined) {
+    doc.limits = toValue({ user: { playlists: fields.userPlaylists } });
+    mask.push('limits.user.playlists');
+  }
   if (fields.youtubeOpenLink) doc.youtubeOpenLink = str(fields.youtubeOpenLink);
   if (fields.savingMode) {
     const day = new Intl.DateTimeFormat('en-CA', {
@@ -153,7 +163,7 @@ export async function setRuntime(
         name: `projects/${EMULATOR_PROJECT}/databases/(default)/documents/config/runtime`,
         fields: doc,
       },
-      updateMask: { fieldPaths: Object.keys(doc) },
+      updateMask: { fieldPaths: [...Object.keys(doc).filter((k) => k !== 'limits'), ...mask] },
     },
   ]);
 }

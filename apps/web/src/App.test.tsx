@@ -5,6 +5,7 @@ import {
   ApiError,
   type CreateResult,
   type MusicwebApi,
+  type MyAccount,
   type PlayableItem,
   type StatusData,
   type AdminOverview,
@@ -59,6 +60,15 @@ function fakeMusic() {
 
 let music = fakeMusic();
 
+const ME: MyAccount = {
+  playlists: [
+    { id: 'pl1', title: 'Doja — Central Cee', state: 'saved', songs: 10, createdAt: null },
+    { id: 'pl2', title: 'Karma Police — Radiohead', state: 'draft', songs: 8, createdAt: null },
+  ],
+  usage: { playlists: { used: 3, limit: 10 } },
+  resetAt: '2026-11-30T08:00:00.000Z',
+};
+
 function fakeApi(over: Partial<MusicwebApi> = {}, signedIn = true) {
   music = fakeMusic();
   const api: MusicwebApi = {
@@ -83,6 +93,8 @@ function fakeApi(over: Partial<MusicwebApi> = {}, signedIn = true) {
       throw new Error('not used');
     }),
     admin: vi.fn(async () => ({})),
+    me: vi.fn(async () => ME),
+    deleteAccount: vi.fn(async () => {}),
     createFromSong: vi.fn(async () => ok([1, 2, 3].map((n) => item(n)))),
     explain: vi.fn(async () => ({ 'song-1': 'Detail one', 'song-2': 'Detail <b>two</b>' })),
     suggest: vi.fn(async (q: string) =>
@@ -322,6 +334,8 @@ describe('플레이어 정리', () => {
         throw new Error('not used');
       },
       admin: async () => ({}),
+      me: async () => ME,
+      deleteAccount: async () => {},
       createFromSong: async () => ok([item(1)]),
       suggest: async () => [],
       explain: async () => ({}),
@@ -736,9 +750,12 @@ describe('위 메뉴 이동', () => {
     push.mockRestore();
   });
 
-  it('아직 없는 내 재생목록 메뉴는 보이지 않는다(T24)', () => {
+  it('내 재생목록 메뉴는 로그인했을 때만 보인다(T24)', () => {
+    fakeApi({}, false);
+    expect(screen.queryByRole('link', { name: 'My sets' })).toBeNull();
+    cleanup();
     fakeApi();
-    expect(screen.queryByRole('link', { name: 'My playlists' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'My sets' })).toBeTruthy();
   });
 
   it('로그인 상태를 받기 전에는 로그인 버튼을 잠깐 보여 주지 않는다', () => {
@@ -754,4 +771,127 @@ describe('위 메뉴 이동', () => {
     act(() => emit?.({ uid: 'u1' }));
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
   });
+});
+
+describe('로그인과 사용자별 한도 (T24)', () => {
+  it('로그인하면 첫 화면에 오늘 남은 횟수, 만들고 나면 다시 읽는다', async () => {
+    const api = fakeApi();
+    expect((await screen.findByTestId('limits-left')).textContent).toMatch(
+      /^7 of 10 sets left today · resets at /,
+    );
+    await ask();
+    await waitFor(() => expect(api.me).toHaveBeenCalledTimes(2));
+  });
+
+  it('로그인 안 했으면 남은 횟수를 부르지 않는다(만들기를 눌러도)', async () => {
+    const api = fakeApi({}, false);
+    await ask();
+    expect(api.me).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('limits-left')).toBeNull();
+  });
+
+  it('10초 안에 다시 만들면 기다리라는 안내', async () => {
+    fakeApi({
+      create: vi.fn(async () => {
+        throw new ApiError('resource-exhausted', { reason: 'tooFast' });
+      }),
+    });
+    await ask();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'One set every 10 seconds, please. Try again in a moment.',
+    );
+  });
+
+  it('한도에 닿으면 초기화 시각과 함께 안내', async () => {
+    fakeApi({
+      create: vi.fn(async () => {
+        throw new ApiError('resource-exhausted', {
+          reason: 'limit',
+          scope: 'user',
+          resetAt: '2026-11-30T08:00:00.000Z',
+        });
+      }),
+    });
+    await ask();
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /^You've reached today's limit\. It resets at .+\.$/,
+    );
+  });
+});
+
+describe('내 재생목록 /me (T24)', () => {
+  function showMe(over: Partial<MusicwebApi> = {}, signedIn = true) {
+    music = fakeMusic();
+    const api = {
+      onUser: (cb: (u: { uid: string } | null) => void) => {
+        cb(signedIn ? { uid: 'u1' } : null);
+        return () => {};
+      },
+      signIn: vi.fn(async () => {}),
+      signOut: vi.fn(async () => {}),
+      me: vi.fn(async () => ME),
+      deleteAccount: vi.fn(async () => {}),
+      // 삭제 뒤 첫 화면이 부르는 것
+      siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
+      suggest: vi.fn(async () => []),
+      ...over,
+    } as unknown as MusicwebApi;
+    render(
+      <I18nProvider>
+        <App api={api} music={music.service} path="/me" />
+      </I18nProvider>,
+    );
+    return api;
+  }
+
+  it('남은 횟수·재생목록(저장된 것만 공유 링크), 검색창은 없다', async () => {
+    showMe();
+    expect((await screen.findByTestId('me-left')).textContent).toMatch(/^7 of 10 sets left today/);
+    const link = screen.getByRole('link', { name: 'Doja — Central Cee' });
+    expect(link.getAttribute('href')).toBe('/p/pl1');
+    expect(screen.getByText('Karma Police — Radiohead')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Karma Police — Radiohead' })).toBeNull();
+    expect(screen.queryByLabelText('Describe the music you want')).toBeNull();
+  });
+
+  it('로그인 전에는 서버를 부르지 않고 로그인 안내', () => {
+    const api = showMe({}, false);
+    expect(api.me).not.toHaveBeenCalled();
+    expect(screen.getByRole('status').textContent).toBe('Sign in to see your sets.');
+  });
+
+  it('계정 삭제는 한 번 더 확인한 뒤에만 서버를 부르고, 끝나면 첫 화면으로', async () => {
+    const api = showMe();
+    await screen.findByTestId('me-left');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    expect(api.deleteAccount).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete everything' }));
+    });
+    expect(api.deleteAccount).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe('/');
+    window.history.pushState(null, '', '/');
+  });
+
+  it.each([
+    [{ reason: 'deletePending' }, 'within 7 days'],
+    [{}, 'please try again'],
+  ])(
+    '삭제 실패 안내: 서버가 지우다 멈췄으면 7일 안, 아무것도 못 지웠으면 다시 누르기 (%o)',
+    async (details, text) => {
+      showMe({
+        deleteAccount: vi.fn(async () => {
+          throw new ApiError('internal', details);
+        }),
+      });
+      await screen.findByTestId('me-left');
+      fireEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Yes, delete everything' }));
+      });
+      expect(screen.getByRole('alert').textContent).toContain(text);
+    },
+  );
 });

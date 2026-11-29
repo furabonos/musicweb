@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { SUPPORTED_LOCALES, type Locale, type MusicService } from '@musicweb/shared';
 import {
   ApiError,
@@ -16,6 +16,7 @@ import { SharedView } from './SharedView';
 import { StatusView } from './StatusView';
 import { Picker } from './Picker';
 import { AdminView } from './AdminView';
+import { MeView } from './MeView';
 import { SongRow } from './SongRow';
 
 /** 검색창 글자 수 상한. 서버(parseRequest)와 같게 코드 포인트로 센다. */
@@ -61,6 +62,7 @@ function errorMessage(err: unknown, locale: Locale): Message {
       vars: { time },
     };
   }
+  if (reason === 'tooFast') return { key: 'errors.tooFast' };
   if (reason === 'noSpare') return { key: 'errors.noSpare' };
   if (reason === 'blocked') return { key: 'errors.blocked' };
   if (reason === 'seedSongNotFound') return { key: 'errors.seedSongNotFound' };
@@ -105,6 +107,7 @@ export function App({
   const shareId = sharedId(path);
   const isStatus = /^\/status\/?$/.test(path);
   const isAdmin = /^\/admin\/?$/.test(path);
+  const isMe = /^\/me\/?$/.test(path);
   const { locale, setLocale, t } = useI18n();
   const [user, setUser] = useState<SignedInUser | null>(null);
   // 로그인 상태를 처음 받기 전에는 버튼 자리만 둔다("로그인"이 잠깐 보였다 바뀌지 않게)
@@ -162,7 +165,7 @@ export function App({
   );
   useEffect(() => {
     // 공유 화면은 playlists-get 응답에 방식이 같이 온다
-    if (shareId || isStatus || isAdmin) return;
+    if (shareId || isStatus || isAdmin || isMe) return;
     let live = true;
     // 설정을 못 읽으면 기본(direct)으로 둔다. 링크가 깨졌을 때만 fallback이 저장된다.
     api
@@ -176,7 +179,35 @@ export function App({
     return () => {
       live = false;
     };
-  }, [api, shareId, isStatus, isAdmin]);
+  }, [api, shareId, isStatus, isAdmin, isMe]);
+
+  // 오늘 남은 만들기 횟수(T24). 로그인했을 때 첫 화면에서만, 만들 때마다 다시 읽는다
+  // 계정이 바뀐 뒤 늦게 온 이전 계정의 응답은 버린다(uid로 확인)
+  const [left, setLeft] = useState<{
+    uid: string;
+    left: number;
+    limit: number;
+    resetAt: string;
+  } | null>(null);
+  const uid = user?.uid ?? null;
+  const loadLeft = useCallback(() => {
+    if (!uid) return;
+    api
+      .me()
+      .then((m) =>
+        setLeft({
+          uid,
+          left: Math.max(0, m.usage.playlists.limit - m.usage.playlists.used),
+          limit: m.usage.playlists.limit,
+          resetAt: m.resetAt,
+        }),
+      )
+      .catch(() => setLeft(null));
+  }, [api, uid]);
+  const onHome = !shareId && !isStatus && !isAdmin && !isMe;
+  useEffect(() => {
+    if (user && onHome) loadLeft();
+  }, [user, onHome, loadLeft]);
 
   const used = countChars(text);
   const over = used > MAX_REQUEST_CHARS;
@@ -210,6 +241,7 @@ export function App({
       setError(errorMessage(err, locale));
     } finally {
       setCreating(false);
+      loadLeft();
     }
   }
 
@@ -280,7 +312,11 @@ export function App({
           <a href="/status" onClick={(e) => go(e, '/status')}>
             {t('nav.status')}
           </a>
-          {/* 내 재생목록(/me)은 T24에서 만든다. 화면이 생기기 전에는 메뉴에 두지 않는다. */}
+          {user && (
+            <a href="/me" onClick={(e) => go(e, '/me')}>
+              {t('nav.me')}
+            </a>
+          )}
         </nav>
         <div className="lang" role="group" aria-label={t('lang.label')}>
           {SUPPORTED_LOCALES.map((l) => (
@@ -313,6 +349,16 @@ export function App({
           <SharedView api={api} music={music} id={shareId} />
         ) : isStatus ? (
           <StatusView api={api} />
+        ) : isMe ? (
+          <MeView
+            key={user?.uid ?? 'signed-out'}
+            api={api}
+            signedIn={user !== null}
+            onDeleted={() => {
+              window.history.pushState(null, '', '/');
+              setPath('/');
+            }}
+          />
         ) : isAdmin ? (
           // 계정이 바뀌면 화면 상태를 새로 시작한다(이전 관리자의 조회 결과가 남지 않게)
           <AdminView key={user?.uid ?? 'signed-out'} api={api} signedIn={user !== null} />
@@ -356,6 +402,17 @@ export function App({
                   {t('search.counter', { used, max: MAX_REQUEST_CHARS })}
                 </span>
               </div>
+              {user && left && left.uid === user.uid && (
+                <div className="limits-left" data-testid="limits-left">
+                  {t('limits.left', {
+                    left: String(left.left),
+                    limit: String(left.limit),
+                    time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(
+                      new Date(left.resetAt),
+                    ),
+                  })}
+                </div>
+              )}
               {aiOff && (
                 <div className="notice notice-warn" role="status" data-testid="saving-mode">
                   {t(aiOff === 'saving' ? 'savingMode.notice' : 'savingMode.noAi')}

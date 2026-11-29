@@ -1,5 +1,11 @@
 import { Timestamp, type Firestore, type Query } from 'firebase-admin/firestore';
 import { purgeExpiredCache, type LastfmCacheStore } from '../adapters/lastfm.js';
+import {
+  deleteUserData,
+  DELETION_HOLD_MS,
+  deletionRef,
+  markDeletionDone,
+} from '../core/account.js';
 import type { EventSink } from '../core/events.js';
 import { addOpsLog } from '../core/opsLog.js';
 import { errName } from '../core/jobErrors.js';
@@ -16,6 +22,8 @@ import { ARTIST_YT_FIELDS, daysBefore, DELETE_AFTER_DAYS } from '../core/retenti
  * - Last.fm 캐시: HTTP 캐시 기간이 지난 것을 지운다(D-024).
  * - 요청 횟수 집계(T42, D-056): 2일 지난 중복 확인 표시, 30일 동안 안 바뀐 집계 문서를 지운다.
  *   바뀌는 문서의 30일 지난 날짜 몫은 쓸 때 지우고, 그 사이에 남은 몫도 합계(30일 창)에는 들어가지 않는다.
+ * - 계정 삭제(T24, SPEC 4.7, D-059): 표시(accountDeletions)가 남은 계정의 데이터와 로그인 계정을 다시 지운다(7일 안).
+ *   끝난 지 2시간이 지난 표시는 없앤다(그동안 남은 토큰으로 쓰는 것을 막음).
  * - 외부 호출이 없고 지우기만 하므로 긴급 정지와 관계없이 돈다.
  */
 
@@ -26,6 +34,8 @@ export interface PurgeDeps {
   events: EventSink;
   /** 운영은 firestoreLastfmCache(db). 빠뜨리면 캐시 정리가 조용히 빠지므로 필수다. */
   lastfmCache: LastfmCacheStore;
+  /** 로그인 계정 지우기(운영은 api/account.ts deleteAuthUser). 계정 삭제 다시 하기에 필요하다 */
+  deleteAuthUser: (uid: string) => Promise<void>;
   now?: () => Date;
 }
 
@@ -38,6 +48,8 @@ export interface PurgeSummary {
   caches: number;
   /** 요청 횟수 집계(T42): 2일 지난 중복 확인 표시, 30일 동안 아무도 찾지 않은 집계 문서 */
   tallies: number;
+  /** 다시 지운 계정(T24) */
+  accounts: number;
 }
 
 export async function runPurge(deps: PurgeDeps): Promise<PurgeSummary> {
@@ -115,19 +127,43 @@ export async function runPurge(deps: PurgeDeps): Promise<PurgeSummary> {
     );
   }
 
-  const summary = { links, artists, ytExports, lastfmCache, caches, tallies };
+  // 계정 삭제 표시 처리 (T24, D-059). 표시가 있는 계정은 한 번 더 지운다(끝나지 않은 삭제, 남은 토큰으로 다시 쓴 것).
+  // 끝난 지 DELETION_HOLD_MS가 지난 표시만 없앤다. 한 계정이 실패해도 다음 계정은 계속한다
+  let accounts = 0;
+  let pending: { uid: string; doneAt: Timestamp | undefined }[] = [];
+  await step('accounts_list', async () => {
+    pending = (await db.collection('accountDeletions').limit(BATCH).get()).docs.map((d) => ({
+      uid: d.id,
+      doneAt: d.get('doneAt') as Timestamp | undefined,
+    }));
+    return 0;
+  });
+  for (const { uid, doneAt } of pending) {
+    accounts += await step('accounts', async () => {
+      await deleteUserData(db, uid);
+      await deps.deleteAuthUser(uid);
+      if (doneAt && now.getTime() - doneAt.toMillis() >= DELETION_HOLD_MS) {
+        await deletionRef(db, uid).delete();
+      } else if (!doneAt) {
+        await markDeletionDone(db, uid, now);
+      }
+      return 1;
+    });
+  }
+
+  const summary = { links, artists, ytExports, lastfmCache, caches, tallies, accounts };
   await deps.events.record({
     type: 'job_finished',
     attrs: {
       job: 'purge',
-      processed: links + artists + ytExports + lastfmCache + caches + tallies,
+      processed: links + artists + ytExports + lastfmCache + caches + tallies + accounts,
       failed: failures.length,
     },
     outcome: failures.length ? 'error' : 'ok',
   });
   await addOpsLog(db, {
     kind: failures.length ? 'job_failed' : 'job',
-    message: `Purge finished: removed ${links} links, ${artists} artist channels, ${ytExports} export records, ${lastfmCache} Last.fm cache entries, ${caches} expired request caches, ${tallies} request tally records${failures.length ? ` (${failures.length} steps failed)` : ''}.`,
+    message: `Purge finished: removed ${links} links, ${artists} artist channels, ${ytExports} export records, ${lastfmCache} Last.fm cache entries, ${caches} expired request caches, ${tallies} request tally records, ${accounts} pending account deletions${failures.length ? ` (${failures.length} steps failed)` : ''}.`,
   });
   if (failures.length) throw failures[0];
   return summary;
