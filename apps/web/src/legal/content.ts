@@ -68,6 +68,7 @@ const EN: Record<LegalKind, LegalDoc> = {
         heading: 'Cookies and browser storage',
         blocks: [
           'Tunetrail itself sets no advertising or tracking cookies. Your browser stores your language choice and your sign-in session (Firebase Authentication).',
+          'To count visitors, your browser also stores the date of your last visit. No ID is created or sent; we keep only daily and monthly visitor totals.',
           `The YouTube embedded player and reCAPTCHA (used by Firebase App Check to block automated abuse) are Google services and may set cookies or read device information under the [Google Privacy Policy](${LINKS.googlePrivacy}).`,
         ],
       },
@@ -197,6 +198,7 @@ const KO: Record<LegalKind, LegalDoc> = {
         heading: '쿠키와 브라우저 저장소',
         blocks: [
           'Tunetrail은 광고·추적용 쿠키를 쓰지 않습니다. 브라우저에는 고른 화면 언어와 로그인 상태(Firebase Authentication)가 저장됩니다.',
+          '방문자 수를 세려고 브라우저에 마지막 방문 날짜도 저장합니다. 식별번호는 만들지도 보내지도 않으며, 서버에는 날짜별·달별 방문자 합계만 남깁니다.',
           `YouTube 삽입 플레이어와 reCAPTCHA(Firebase App Check가 자동 남용을 막는 데 씀)는 Google 서비스로, [Google 개인정보처리방침](${LINKS.googlePrivacy})에 따라 쿠키를 쓰거나 기기 정보를 읽을 수 있습니다.`,
         ],
       },

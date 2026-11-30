@@ -13,6 +13,7 @@ import {
 } from './parseRequest.js';
 import type { RecommendResult } from './recommend.js';
 import type { RequestTally } from './requestTally.js';
+import { statIncrements } from './siteStats.js';
 import { KillSwitchError, type ServiceCounter, type UserCounter } from './runtimeConfig.js';
 
 /**
@@ -266,6 +267,8 @@ export async function createPlaylist(
     parsed: req,
     spares: spares.map(toItem),
   });
+  // 관리자 통계(T48, D-061): 재생목록과 같은 묶음에서 센다(계정을 지워도 합계는 남음)
+  for (const w of statIncrements(db, 'playlists', now)) batch.set(w.ref, w.data, { merge: true });
   await batch.commit();
   try {
     await deps.touchRequested?.({

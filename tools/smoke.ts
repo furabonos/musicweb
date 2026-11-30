@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 export const SMOKE_CALLABLES = [
   'health',
   'site-config',
+  'site-visit',
   'status-get',
   'playlists-get',
   'songs-suggest',

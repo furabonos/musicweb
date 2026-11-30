@@ -20,6 +20,7 @@ import { MeView } from './MeView';
 import { SongRow } from './SongRow';
 import { LegalView } from './legal/LegalView';
 import { LINKS } from './legal/content';
+import { countVisit } from './visit';
 
 /** 검색창 글자 수 상한. 서버(parseRequest)와 같게 코드 포인트로 센다. */
 export const MAX_REQUEST_CHARS = 200;
@@ -171,6 +172,10 @@ export function App({
       }),
     [api],
   );
+  // 방문 세기(관리자 통계, T48): 앱을 열 때 한 번. 화면을 옮겨 다녀도 다시 부르지 않는다
+  useEffect(() => {
+    void countVisit(api);
+  }, [api]);
   useEffect(() => {
     // 공유 화면은 playlists-get 응답에 방식이 같이 온다
     if (shareId || isStatus || isAdmin || isMe || legal) return;

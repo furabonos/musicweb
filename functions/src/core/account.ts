@@ -3,6 +3,7 @@ import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore'
 import { TERMS_VERSION } from '@musicweb/shared';
 import { nextPacificMidnight, pacificDay } from './day.js';
 import { readRuntimeConfig } from './runtimeConfig.js';
+import { statIncrements } from './siteStats.js';
 import { deleteUserExports } from './userExports.js';
 
 /**
@@ -75,9 +76,14 @@ export class ConsentVersionError extends Error {
  */
 export async function recordConsent(db: Firestore, uid: string, version: string, now = new Date()) {
   if (version !== TERMS_VERSION) throw new ConsentVersionError(`약관 판이 다릅니다: ${version}`);
-  await db
-    .doc(`users/${uid}`)
-    .set({ consentAt: Timestamp.fromDate(now), consentVersion: version }, { merge: true });
+  const ref = db.doc(`users/${uid}`);
+  await db.runTransaction(async (tx) => {
+    const first = (await tx.get(ref)).get('consentAt') === undefined;
+    tx.set(ref, { consentAt: Timestamp.fromDate(now), consentVersion: version }, { merge: true });
+    // 새 가입자 = 약관에 처음 동의한 계정 (관리자 통계, T48, D-061). 판이 바뀌어 다시 동의하면 세지 않는다
+    if (first)
+      for (const w of statIncrements(db, 'signups', now)) tx.set(w.ref, w.data, { merge: true });
+  });
 }
 
 export interface DeletedCounts {

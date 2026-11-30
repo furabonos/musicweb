@@ -829,6 +829,64 @@ a.btn-ghost {
   align-self: center;
 }
 
+/* 관리자 통계 (T48) */
+.admin-stat-periods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.admin-stat-periods h4 {
+  margin-top: 0;
+}
+.admin-stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.admin-stat-tiles > div {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.admin-stat-tiles dt {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.admin-stat-tiles dd {
+  margin: 6px 0 0;
+  font-family: var(--mono);
+  font-size: 24px;
+}
+.admin-stat-pick {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.admin-stat-pick [aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.admin-stat-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 8px 0 12px;
+}
+.admin-stat-chart rect {
+  fill: var(--accent);
+}
+.admin-stat-chart text {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.admin details summary {
+  cursor: pointer;
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
+
 /* 곡 고르기 (T33) */
 .picker {
   width: 100%;

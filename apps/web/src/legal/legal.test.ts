@@ -43,6 +43,14 @@ const NEEDS: Need[] = [
   { what: '권한 철회 방법', doc: 'privacy', match: both(esc(LINKS.revoke)) },
   { what: '문의처', doc: 'privacy', match: both(esc(LINKS.contact)) },
   {
+    what: '방문자 세기(4.11a): 날짜만 저장, 식별번호 없음',
+    doc: 'privacy',
+    match: {
+      en: /date of your last visit\. No ID is created or sent/,
+      ko: /마지막 방문 날짜도 저장합니다\. 식별번호는 만들지도 보내지도/,
+    },
+  },
+  {
     what: '요청 횟수 집계(4.3b)',
     doc: 'privacy',
     match: { en: /no record of who asked/, ko: /누가 요청했는지는 남기지 않습니다/ },
@@ -103,8 +111,8 @@ describe('splitLinks', () => {
 describe('약관 판 고정 (D-060)', () => {
   // 본문을 고치면 판(TERMS_VERSION)도 바꿔야 사용자에게 다시 동의를 받는다. 둘을 같이 고정해 한쪽만 바뀌면 실패한다
   const LOCK = {
-    version: '2026-11-29',
-    sha256: 'dcd912a214d94ed3cde0b7f0b4f702df1877ed2192d9225aab58f512c9f82b4e',
+    version: '2026-11-30',
+    sha256: '0611b49ab5d6b25868226a96b2884b7ba55eb036fd35e76db8008359826128df',
   };
 
   it('본문이 바뀌면 판도 바꾼다', () => {

@@ -54,6 +54,7 @@ describe('배포 뒤 점검: App Check 없는 호출은 거부돼야 한다 (T23
     for (const n of [
       'playlists-get',
       'site-config',
+      'site-visit',
       'status-get',
       'songs-suggest',
       'playback-reportEmbedBlocked',

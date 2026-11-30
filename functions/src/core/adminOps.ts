@@ -4,6 +4,7 @@ import { JOBS } from './events.js';
 import { addOpsLogInTx } from './opsLog.js';
 import { readRuntimeConfig, SERVICE_COUNTERS } from './runtimeConfig.js';
 import { savingModeState } from './savingMode.js';
+import { readSiteStats } from './siteStats.js';
 
 /**
  * 관리자 작업 (SPEC 4.11, T22, D-043). api/admin.ts가 관리자 확인 뒤 부른다.
@@ -277,7 +278,7 @@ export interface JobResult {
 
 export async function adminOverview(db: Firestore, now = new Date()) {
   const since = Timestamp.fromMillis(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-  const [config, usage, jobSnap, artists, testers, blocked, rawRuntime] = await Promise.all([
+  const [config, usage, jobSnap, artists, testers, blocked, rawRuntime, stats] = await Promise.all([
     readRuntimeConfig(db),
     db.doc(`usage/${pacificDay(now)}`).get(),
     db
@@ -291,6 +292,8 @@ export async function adminOverview(db: Firestore, now = new Date()) {
     db.collection('users').where('exportTester', '==', true).limit(MAX_TESTERS).get(),
     db.collection('users').where('blocked', '==', true).limit(200).get(),
     db.doc('config/runtime').get(),
+    // 관리자 통계 (SPEC 4.11a, T48)
+    readSiteStats(db, now),
   ]);
 
   const jobs: JobResult[] = [];
@@ -319,6 +322,7 @@ export async function adminOverview(db: Firestore, now = new Date()) {
     savingMode: savingModeState(rawRuntime.data(), now).active,
     limits: config.limits,
     usage: { day: pacificDay(now), used },
+    stats,
     jobs,
     artists: artists.docs.map((d) => ({
       id: d.id,

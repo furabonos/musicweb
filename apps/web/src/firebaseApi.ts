@@ -101,6 +101,7 @@ export function createFirebaseApi(): MusicwebApi {
     getPlaylist: (id) => call<SharedPlaylist>('playlists-get', { id }),
     siteConfig: () =>
       call<{ openLink: OpenLinkMode; savingMode?: boolean; noAi?: boolean }>('site-config', {}),
+    visit: (last) => call<{ day: string; counted: boolean }>('site-visit', { last }),
     status: () => call<StatusData>('status-get', {}),
     me: () => call<MyAccount>('account-me', {}),
     consent: async (version) => {
