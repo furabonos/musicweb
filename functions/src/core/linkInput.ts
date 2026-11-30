@@ -9,8 +9,9 @@ import type { EventSink } from './events.js';
 
 /**
  * YouTube 주소로 기준 곡 넣기 (SPEC 4.4 "목록에 없는 곡", T36, D-041).
- * 1. checkLink: 이미 곡 목록에 연결된 영상이면 그 곡. 아니면 videos.list(1단위)로 받아 음악 영상인지 본다
- *    (분류 "10"이 아니거나 비공개·퍼가기 불가면 멈춤). 통과하면 제목 규칙으로 이름을 미리 채워 확인 창에 보낸다.
+ * 1. checkLink: 이미 곡 목록에 연결된 영상이면 그 곡. 아니면 videos.list(1단위)로 받아 틀 수 있는 영상인지 본다
+ *    (비공개·퍼가기 불가면 멈춤). 통과하면 제목 규칙으로 이름을 미리 채워 확인 창에 보낸다.
+ *    YouTube 분류가 음악인지는 기록만 해 두고, 이름으로 못 찾았을 때만 본다(2단계 3번).
  * 2. addFromLink: 사용자가 확인한 이름으로 곡 목록 → MusicBrainz 순서로 찾는다. 찾으면 보통 곡 + 연결,
  *    못 찾으면 정보가 적은 곡(lowInfo, 이름은 비공개 문서 private/label에만) + 연결.
  * - 영상 설명·태그는 저장하지 않고 AI에 넘기지 않는다(이 모듈은 AI를 쓰지 않는다).
@@ -42,21 +43,26 @@ export type CheckResult =
 
 export class LinkInputError extends Error {
   override name = 'LinkInputError';
-  constructor(readonly reason: 'linkExpired' | 'notMusic') {
+  constructor(readonly reason: 'linkExpired' | 'notMusic' | 'notFound') {
     super(reason);
   }
 }
 
-/** 음악 영상이고 사이트에서 틀 수 있나 (분류는 YouTube가 준 값만) */
-export function isPlayableMusic(v: VideoDetail | undefined): v is VideoDetail {
+/** 사이트에서 틀 수 있나: 공개·퍼가기 가능 */
+export function isPlayable(v: VideoDetail | undefined): v is VideoDetail {
   return (
     !!v &&
-    v.categoryId === MUSIC_CATEGORY &&
     v.embeddable &&
     // 재확인 작업(refresh)과 같은 기준: 공개 영상만(일부 공개는 25일 뒤 gone이 되고, 공유 재생목록으로 퍼질 수 있음)
     v.privacyStatus === 'public'
   );
 }
+
+/**
+ * YouTube가 준 분류가 음악인가. 올린 사람이 분류를 다르게 고른 음악 영상이 많아서(예: 22 인물/블로그),
+ * 이름으로 곡 목록·MusicBrainz에서 찾으면 분류는 보지 않고, 못 찾아 정보가 적은 곡으로 넣을 때만 요구한다(D-063 보완)
+ */
+export const isMusicCategory = (v: VideoDetail) => v.categoryId === MUSIC_CATEGORY;
 
 const DECORATION =
   /\s*[([【]\s*(?:official|lyric|lyrics|audio|video|mv|m\/v|visuali[sz]er|hd|4k|hq|music video|performance video)[^)\]】]*[)\]】]/gi;
@@ -87,9 +93,10 @@ export function linkCheckDoc(v: VideoDetail | undefined, now: Date) {
     checkedAt: Timestamp.fromDate(now),
     expiresAt: Timestamp.fromMillis(now.getTime() + LINK_CHECK_TTL_MS),
   };
-  if (!isPlayableMusic(v)) return { ok: false, ...base };
+  if (!isPlayable(v)) return { ok: false, ...base };
   return {
     ok: true,
+    music: isMusicCategory(v),
     ytTitle: v.title,
     channelId: v.channelId,
     channelTitle: v.channelTitle,
@@ -125,7 +132,7 @@ async function officialChannels(db: Firestore, artistMbid: unknown): Promise<str
 async function seedEvent(
   events: EventSink,
   uid: string,
-  result: 'known' | 'not_music' | 'catalog' | 'musicbrainz' | 'low_info',
+  result: 'known' | 'not_music' | 'catalog' | 'musicbrainz' | 'low_info' | 'not_found',
 ) {
   await events.record({
     type: 'seed_unlisted',
@@ -273,6 +280,12 @@ export async function addFromLink(
 
   // 3. 정보가 적은 곡: 화면에는 영상 제목·채널만(YouTube 출처), 확인한 이름은 비공개 문서에만
   // 연결 말고는 정보가 없는 곡이라, 곡 연결 규칙이 빼는 영상이면 넣지 않는다
+  // 이름으로 못 찾은 영상은 YouTube 분류가 음악일 때만 넣는다(브이로그 등이 곡 목록에 섞이지 않게).
+  // 확인 창을 닫지 않고 이름을 고쳐 다시 찾게 한다
+  if (check.music !== true) {
+    await seedEvent(ports.events, uid, 'not_found');
+    throw new LinkInputError('notFound');
+  }
   const c = classify(video, { artist, title });
   if (c.excluded) throw new LinkInputError('notMusic');
   const songId = lowInfoSongId(input.videoId);

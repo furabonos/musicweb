@@ -118,7 +118,7 @@ export const EVENT_SCHEMAS = {
   // 목록에 없는 곡을 기준 곡으로 넣으려 했다(T36, D-041). 경로와 결과만(영상 ID·이름 없음)
   seed_unlisted: z.strictObject({
     path: z.enum(['link']),
-    result: z.enum(['known', 'not_music', 'catalog', 'musicbrainz', 'low_info']),
+    result: z.enum(['known', 'not_music', 'catalog', 'musicbrainz', 'low_info', 'not_found']),
   }),
   song_removed: z.strictObject({ position: count }),
   song_replaced: z.strictObject({ position: count }),

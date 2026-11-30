@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { VideoDetail } from '../adapters/youtube-read.js';
-import { isPlayableMusic, linkCheckDoc, lowInfoSongId, prefillNames } from './linkInput.js';
+import {
+  isMusicCategory,
+  isPlayable,
+  linkCheckDoc,
+  lowInfoSongId,
+  prefillNames,
+} from './linkInput.js';
 
 /** YouTube 주소로 기준 곡 넣기 (SPEC 4.4, T36, D-041) */
 const NOW = new Date('2026-11-30T03:00:00Z');
@@ -20,21 +26,27 @@ const v = (over: Partial<VideoDetail> = {}): VideoDetail => ({
   ...over,
 });
 
-describe('isPlayableMusic — 음악 영상이고 틀 수 있을 때만', () => {
-  it('분류 10·공개·퍼가기 가능이면 통과', () => {
-    expect(isPlayableMusic(v())).toBe(true);
+describe('isPlayable — 사이트에서 틀 수 있을 때만(분류는 따로)', () => {
+  it('공개·퍼가기 가능이면 통과, 분류가 음악이 아니어도(분류는 이름으로 못 찾을 때만 본다)', () => {
+    expect(isPlayable(v())).toBe(true);
+    expect(isPlayable(v({ categoryId: '22' }))).toBe(true);
   });
   it.each([
-    ['분류가 10이 아님', { categoryId: '22' }],
-    ['분류 없음', { categoryId: undefined }],
     ['비공개', { privacyStatus: 'private' }],
     ['일부 공개(재확인 작업이 public만 살림)', { privacyStatus: 'unlisted' }],
     ['퍼가기 불가', { embeddable: false }],
   ])('%s → 멈춤', (_n, over) => {
-    expect(isPlayableMusic(v(over as Partial<VideoDetail>))).toBe(false);
+    expect(isPlayable(v(over as Partial<VideoDetail>))).toBe(false);
   });
   it('영상이 없으면(삭제됨) 멈춤', () => {
-    expect(isPlayableMusic(undefined)).toBe(false);
+    expect(isPlayable(undefined)).toBe(false);
+  });
+  it('분류가 음악인지는 YouTube가 준 값 "10"만', () => {
+    expect(isMusicCategory(v())).toBe(true);
+    expect(isMusicCategory(v({ categoryId: '22' }))).toBe(false);
+    const noCategory = v();
+    delete noCategory.categoryId;
+    expect(isMusicCategory(noCategory)).toBe(false);
   });
 });
 
@@ -52,14 +64,19 @@ describe('prefillNames — 확인 창에 미리 채울 이름', () => {
 describe('linkCheckDoc — 저장하는 확인 기록', () => {
   it('설명·태그·분류 값은 남기지 않고, 하루 뒤 정리 시각을 둔다', () => {
     const doc = linkCheckDoc(v(), NOW);
-    expect(doc).toMatchObject({ ok: true, ytTitle: 'Central Cee - Doja (Official Video)' });
+    expect(doc).toMatchObject({
+      ok: true,
+      music: true,
+      ytTitle: 'Central Cee - Doja (Official Video)',
+    });
+    expect(linkCheckDoc(v({ categoryId: '22' }), NOW)).toMatchObject({ ok: true, music: false });
     expect(JSON.stringify(doc)).not.toContain('Stream now');
     expect(Object.keys(doc)).not.toContain('description');
     expect(Object.keys(doc)).not.toContain('tags');
     expect((doc.expiresAt.toMillis() - NOW.getTime()) / 3_600_000).toBe(24);
   });
-  it('음악 영상이 아니면 YouTube 값 없이 결과만', () => {
-    const doc = linkCheckDoc(v({ categoryId: '22' }), NOW);
+  it('틀 수 없는 영상이면 YouTube 값 없이 결과만', () => {
+    const doc = linkCheckDoc(v({ embeddable: false }), NOW);
     expect(Object.keys(doc).sort()).toEqual(['checkedAt', 'expiresAt', 'ok']);
     expect(doc.ok).toBe(false);
   });
