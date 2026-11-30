@@ -292,9 +292,10 @@
   "link.song": "Song",
   "link.confirm": "Make a set from this song",
   "link.cancel": "Cancel",
-  "link.notMusic": "That isn't a music video, or it can't be played here. Try another link.",
+  "link.notMusic": "That video can't be played here (it's private or blocks playback on other sites). Try another link.",
   "link.lowInfo": "We couldn't find this song in our music info, so we added it to the song list with little info. Making sets from songs like this is coming soon. Check the names or try another song.",
   "link.expired": "That check has expired. Paste the link again.",
   "errors.linkLimit": "You've used today's YouTube links. They reset at {time}.",
-  "admin.userCounter.links": "YouTube links per person per day"
+  "admin.userCounter.links": "YouTube links per person per day",
+  "link.notFound": "We couldn't find a song with these names in our music info. Fix the artist and song name and try again. If it still fails, this video can't be added because YouTube doesn't list it as music."
 }

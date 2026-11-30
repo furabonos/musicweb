@@ -99,6 +99,10 @@ export const FAKE_LINK_VIDEOS: Record<string, VideoDetail> = Object.fromEntries(
       ['fakeMusic02', 'Nobody Known - Mystery Song (Official Audio)', 'Nobody Known', '10'],
       ['fakeMusic03', 'Real Artist - Real Song (Official Audio)', 'Real Artist', '10'],
       ['fakeVlog001', 'My weekend vlog', 'Some Vlogger', '22'],
+      // 분류를 "인물/블로그"로 올린 음악 영상(실제로 흔함): 이름으로 찾으면 받는다
+      ['fakeCat2201', 'Central Cee - Doja', 'Some Uploader', '22'],
+      // 다른 사이트에서 재생이 막힌 영상
+      ['fakeNoEmbed', 'Central Cee - Doja (Official Video)', 'Central Cee', '10'],
       ['fakeReact01', 'Nobody Known - Mystery Song (Reaction)', 'Some Reactor', '10'],
     ] as const
   ).map(([videoId, title, channelTitle, categoryId]) => [
@@ -112,7 +116,7 @@ export const FAKE_LINK_VIDEOS: Record<string, VideoDetail> = Object.fromEntries(
       description: 'FAKE-DESCRIPTION-DO-NOT-STORE #faketag',
       durationSec: 200,
       publishedAt: '2024-01-01T00:00:00Z',
-      embeddable: true,
+      embeddable: videoId !== 'fakeNoEmbed',
       madeForKids: false,
       privacyStatus: 'public',
       categoryId,

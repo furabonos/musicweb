@@ -98,12 +98,45 @@ describe('YouTube 주소로 기준 곡 (T36, SPEC 4.4, D-041)', () => {
     expect(await linksUsed(uid)).toBe(0);
   });
 
-  it('음악 영상이 아니면 not_music, 같은 영상을 하루 안에 다시 넣으면 한도를 다시 쓰지 않는다', async () => {
+  it('틀 수 없는 영상(퍼가기 불가)이면 not_music, 같은 영상을 하루 안에 다시 넣으면 한도를 다시 쓰지 않는다', async () => {
     const { token, uid } = await googleSignIn('b@example.com');
-    expect((await check('fakeVlog001', token)).result).toEqual({ status: 'not_music' });
-    expect((await check('fakeVlog001', token)).result).toEqual({ status: 'not_music' });
+    expect((await check('fakeNoEmbed', token)).result).toEqual({ status: 'not_music' });
+    expect((await check('fakeNoEmbed', token)).result).toEqual({ status: 'not_music' });
     expect(await linksUsed(uid)).toBe(1);
-    expect((await add('fakeVlog001', 'a', 'b', token)).error?.details?.reason).toBe('notMusic');
+    expect((await add('fakeNoEmbed', 'Central Cee', 'Doja', token)).error?.details?.reason).toBe(
+      'notMusic',
+    );
+  });
+
+  it('YouTube 분류가 음악이 아니어도 이름으로 곡 목록·MusicBrainz에서 찾으면 받는다', async () => {
+    const { token } = await googleSignIn('b2@example.com');
+    expect((await check('fakeCat2201', token)).result).toMatchObject({
+      status: 'confirm',
+      artist: 'Central Cee',
+      title: 'Doja',
+    });
+    expect((await add('fakeCat2201', 'Central Cee', 'Doja', token)).result).toEqual({
+      songId: DEMO_SEED.mbid,
+      lowInfo: false,
+    });
+    await check('fakeVlog001', token);
+    expect((await add('fakeVlog001', 'Real Artist', 'Real Song', token)).result).toEqual({
+      songId: FAKE_FOUND_MBID,
+      lowInfo: false,
+    });
+  });
+
+  it('분류가 음악이 아니고 이름으로도 못 찾으면 notFound: 곡을 만들지 않고 이벤트만', async () => {
+    const { token } = await googleSignIn('b3@example.com');
+    expect((await check('fakeVlog001', token)).result).toMatchObject({ status: 'confirm' });
+    const r = await add('fakeVlog001', 'Some Vlogger', 'My weekend', token);
+    expect(r.error?.details?.reason).toBe('notFound');
+    expect((await db.doc(`songs/${lowInfoSongId('fakeVlog001')}`).get()).exists).toBe(false);
+    expect(
+      (await db.collectionGroup('links').where('videoId', '==', 'fakeVlog001').get()).size,
+    ).toBe(0);
+    const ev = await db.collection('events').where('type', '==', 'seed_unlisted').get();
+    expect(ev.docs.map((d) => d.get('attrs.result'))).toContain('not_found');
   });
 
   it('하루 5번까지, 6번째 새 영상은 거부(limit·links)', async () => {

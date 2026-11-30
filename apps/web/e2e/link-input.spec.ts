@@ -25,11 +25,23 @@ test('주소 → 확인 창(YouTube 출처, 미리 채운 이름) → 확인 →
   await expect(page.getByText('Based on Doja · Central Cee')).toBeVisible();
 });
 
-test('음악 영상이 아니면 안내하고 만들지 않는다', async ({ page }) => {
+test('틀 수 없는 영상이면 안내하고 만들지 않는다', async ({ page }) => {
   await page.goto('/');
   await signIn(page, 'linker2@example.com');
-  await paste(page, 'https://youtu.be/fakeVlog001');
-  await expect(page.getByTestId('link-note')).toContainText("isn't a music video");
+  await paste(page, 'https://youtu.be/fakeNoEmbed');
+  await expect(page.getByTestId('link-note')).toContainText("can't be played here");
   await expect(page.getByTestId('link-confirm')).toHaveCount(0);
   await expect(page.locator('ol.songs > li')).toHaveCount(0);
+});
+
+test('YouTube 분류가 음악이 아닌 영상도 이름으로 찾으면 재생목록 (분류 22, 실제로 흔함)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await signIn(page, 'linker3@example.com');
+  await paste(page, 'https://www.youtube.com/watch?v=fakeCat2201&list=RDfakeCat2201&start_radio=1');
+  const form = page.getByTestId('link-confirm');
+  await expect(form.getByLabel('Artist')).toHaveValue('Central Cee');
+  await form.getByRole('button', { name: 'Make a set from this song' }).click();
+  await expect(page.locator('ol.songs > li')).toHaveCount(10);
 });

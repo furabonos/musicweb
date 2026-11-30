@@ -83,6 +83,8 @@ function errorMessage(err: unknown, locale: Locale): Message {
   if (reason === 'tooFast') return { key: 'errors.tooFast' };
   if (reason === 'linkExpired') return { key: 'link.expired' };
   if (reason === 'notMusic') return { key: 'link.notMusic' };
+  // 확인 창은 닫지 않는다(이름을 고쳐 다시 찾게)
+  if (reason === 'notFound') return { key: 'link.notFound' };
   if (reason === 'consentRequired') return { key: 'errors.consent' };
   if (reason === 'noSpare') return { key: 'errors.noSpare' };
   if (reason === 'blocked') return { key: 'errors.blocked' };

@@ -1279,7 +1279,7 @@ describe('YouTube 주소로 기준 곡 (T36)', () => {
     cleanup();
     const other = fakeApi(); // 기본: not_music
     await paste('youtube.com/watch?v=dQw4w9WgXcQ');
-    expect((await screen.findByTestId('link-note')).textContent).toMatch(/isn't a music video/);
+    expect((await screen.findByTestId('link-note')).textContent).toMatch(/can't be played here/);
     expect(other.createFromSong).not.toHaveBeenCalled();
   });
 
@@ -1326,6 +1326,33 @@ describe('YouTube 주소로 기준 곡 (T36)', () => {
     await paste();
     expect(out.checkLink).not.toHaveBeenCalled();
     expect((await screen.findByRole('alert')).textContent).toBeTruthy();
+  });
+
+  it('이름으로 못 찾으면(notFound) 안내하고 확인 창은 남겨 이름을 고쳐 다시 누를 수 있다', async () => {
+    let tries = 0;
+    const api = fakeApi({
+      checkLink: vi.fn(async () => CONFIRM),
+      addFromLink: vi.fn(async () => {
+        if (++tries === 1) throw new ApiError('failed-precondition', { reason: 'notFound' });
+        return { songId: 's-doja', lowInfo: false };
+      }),
+    });
+    await paste();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Make a set from this song' }));
+    });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/couldn't find a song/);
+    const form = screen.getByTestId('link-confirm');
+    fireEvent.change(within(form).getByLabelText('Song'), { target: { value: 'Doja' } });
+    await act(async () => {
+      fireEvent.click(within(form).getByRole('button', { name: 'Make a set from this song' }));
+    });
+    expect(api.addFromLink).toHaveBeenLastCalledWith({
+      videoId: 'dQw4w9WgXcQ',
+      artist: 'Central Cee',
+      title: 'Doja',
+    });
+    expect(api.createFromSong).toHaveBeenCalled();
   });
 
   it('문장 속 주소는 평소처럼 문장으로 만든다', async () => {
