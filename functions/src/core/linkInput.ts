@@ -178,6 +178,119 @@ export async function checkLink(ports: LinkPorts, uid: string, videoId: string) 
   } satisfies CheckResult;
 }
 
+/** 연결로 저장할 영상 정보(YouTube 데이터, 설명·태그 없음) */
+export interface LinkVideo {
+  videoId: string;
+  title: string;
+  channelId: string;
+  channelTitle: string;
+  durationSec: number | null;
+  embeddable: boolean;
+  madeForKids: boolean;
+}
+
+/** 연결 문서. 채널 이름은 정보가 적은 기준 곡의 화면 표시용(T38). 모두 30일 규칙 대상 */
+export function linkDocFor(
+  video: LinkVideo,
+  kind: string,
+  linkedBy: 'user_link' | 'channel',
+  now: Date,
+) {
+  return {
+    videoId: video.videoId,
+    kind,
+    status: 'active',
+    linkedBy,
+    ytTitle: video.title,
+    channelId: video.channelId,
+    channelTitle: video.channelTitle,
+    embeddable: video.embeddable,
+    madeForKids: video.madeForKids,
+    durationSec: video.durationSec,
+    verifiedAt: Timestamp.fromDate(now),
+  };
+}
+
+/** MusicBrainz 후보 중 제목과 아티스트가 모두 같은 녹음(구분 설명 없는 것, 점수 순). 다른 아티스트의 같은 제목 곡·커버는 안 됨 */
+export function exactRecording(
+  candidates: RecordingCandidate[],
+  names: { artist: string; title: string },
+): RecordingCandidate | null {
+  return (
+    candidates
+      .filter((r) => compareKey(r.title) === compareKey(names.title))
+      .filter((r) => compareKey(r.artist) === compareKey(names.artist))
+      .sort(
+        (a, b) =>
+          Number(a.disambiguation !== null) - Number(b.disambiguation !== null) ||
+          b.score - a.score,
+      )[0] ?? null
+  );
+}
+
+/**
+ * 이름으로 곡 목록 → MusicBrainz 순서로 곡을 찾아 영상을 연결한다(주소로 넣기 T36, 채널 수집 T39).
+ * 1. 곡 목록에 같은 이름의 곡이 있으면 그 곡. 연결은 공식 음원·뮤직비디오로 판별될 때만 더한다
+ *    (사용자가 준 영상이 다른 곡·커버여도 그 곡의 연결을 더럽히지 않게)
+ * 2. MusicBrainz에서 제목과 아티스트가 모두 같은 녹음만(다른 아티스트의 같은 제목 곡·커버를 잡지 않음).
+ *    없던 곡이면 만들고, 곡 연결 규칙이 빼는 영상(짧은 영상·반응·티저 등)이 아니면 연결한다.
+ * 못 찾으면 null(아무것도 쓰지 않음).
+ */
+export async function placeByNames(
+  ports: Pick<LinkPorts, 'db' | 'mbSearch'>,
+  video: LinkVideo,
+  names: { artist: string; title: string },
+  opts: { linkedBy: 'user_link' | 'channel'; source: 'user_link' | 'channel'; now: Date },
+): Promise<{ songId: string; via: 'catalog' | 'musicbrainz'; linked: boolean } | null> {
+  const { db } = ports;
+  const { artist, title } = names;
+  if (!artist || !title) return null;
+  const linkDoc = (kind: string) => linkDocFor(video, kind, opts.linkedBy, opts.now);
+  const byKey = await db
+    .collection('songs')
+    .where('key', '==', songKey(artist, title))
+    .limit(5)
+    .get();
+  const inCatalog = byKey.docs.find((d) => d.get('lowInfo') !== true && !!d.get('mbid'));
+  if (inCatalog) {
+    const c = classify(video, {
+      artist: inCatalog.get('artist'),
+      title: inCatalog.get('title'),
+      officialChannelIds: await officialChannels(db, inCatalog.get('artistMbid')),
+    });
+    const linked = !c.excluded && (c.kind === 'official_audio' || c.kind === 'official_mv');
+    if (linked) await inCatalog.ref.collection('links').doc(video.videoId).set(linkDoc(c.kind));
+    return { songId: inCatalog.id, via: 'catalog', linked };
+  }
+  const found = exactRecording(await ports.mbSearch(artist, title, 5), names);
+  if (!found) return null;
+  const ref = db.doc(`songs/${found.mbid}`);
+  const c = classify(video, {
+    artist: found.artist,
+    title: found.title,
+    officialChannelIds: await officialChannels(db, found.artistMbid),
+  });
+  const batch = db.batch();
+  // 이미 있는 곡이면 곡 정보는 그대로 둔다(수집·조회가 쓴 값을 이 경로가 덮지 않게)
+  const exists = (await ref.get()).exists;
+  if (!exists)
+    batch.set(ref, {
+      mbid: found.mbid,
+      artist: found.artist,
+      artistMbid: found.artistMbid,
+      title: found.title,
+      key: songKey(found.artist, found.title),
+      titleKey: compareKey(found.title),
+      releaseYear: found.firstReleaseYear,
+      source: opts.source,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  // 곡 연결 규칙이 빼는 영상은 연결하지 않는다. 곡은 기준 곡으로 쓸 수 있다
+  if (!c.excluded) batch.set(ref.collection('links').doc(video.videoId), linkDoc(c.kind));
+  await batch.commit();
+  return { songId: found.mbid, via: 'musicbrainz', linked: !c.excluded };
+}
+
 export async function addFromLink(
   ports: LinkPorts,
   uid: string,
@@ -200,84 +313,27 @@ export async function addFromLink(
   }
   const artist = input.artist.trim();
   const title = input.title.trim();
-  const video = {
+  const video: LinkVideo = {
     videoId: input.videoId,
     title: String(check.ytTitle ?? ''),
     channelId: String(check.channelId ?? ''),
     channelTitle: String(check.channelTitle ?? ''),
     durationSec: typeof check.durationSec === 'number' ? check.durationSec : null,
-  };
-  const linkDoc = (kind: string) => ({
-    videoId: input.videoId,
-    kind,
-    status: 'active',
-    linkedBy: 'user_link',
-    ytTitle: video.title,
-    channelId: video.channelId,
-    // 정보가 적은 기준 곡의 화면 표시(T38, YouTube 출처). 연결과 같이 30일 규칙을 따른다
-    channelTitle: video.channelTitle,
     embeddable: check.embeddable === true,
     madeForKids: check.madeForKids === true,
-    durationSec: video.durationSec,
-    verifiedAt: Timestamp.fromDate(now),
-  });
+  };
+  const linkDoc = (kind: string) => linkDocFor(video, kind, 'user_link', now);
 
-  // 1. 곡 목록에 같은 이름의 곡이 있으면 그 곡. 연결은 공식 음원·뮤직비디오로 판별될 때만 더한다
-  //    (사용자가 준 영상이 다른 곡·커버여도 그 곡의 연결을 더럽히지 않게)
-  const byKey = await db
-    .collection('songs')
-    .where('key', '==', songKey(artist, title))
-    .limit(5)
-    .get();
-  const inCatalog = byKey.docs.find((d) => d.get('lowInfo') !== true && !!d.get('mbid'));
-  if (inCatalog) {
-    const c = classify(video, {
-      artist: inCatalog.get('artist'),
-      title: inCatalog.get('title'),
-      officialChannelIds: await officialChannels(db, inCatalog.get('artistMbid')),
-    });
-    if (!c.excluded && (c.kind === 'official_audio' || c.kind === 'official_mv')) {
-      await inCatalog.ref.collection('links').doc(input.videoId).set(linkDoc(c.kind));
-    }
-    await seedEvent(ports.events, uid, 'catalog');
-    return { songId: inCatalog.id, lowInfo: false };
-  }
-
-  // 2. MusicBrainz: 제목과 아티스트가 모두 같은 녹음만(다른 아티스트의 같은 제목 곡·커버를 잡지 않음)
-  const found = (await ports.mbSearch(artist, title, 5))
-    .filter((r) => compareKey(r.title) === compareKey(title))
-    .filter((r) => compareKey(r.artist) === compareKey(artist))
-    .sort(
-      (a, b) =>
-        Number(a.disambiguation !== null) - Number(b.disambiguation !== null) || b.score - a.score,
-    )[0];
-  if (found) {
-    const ref = db.doc(`songs/${found.mbid}`);
-    const c = classify(video, {
-      artist: found.artist,
-      title: found.title,
-      officialChannelIds: await officialChannels(db, found.artistMbid),
-    });
-    const batch = db.batch();
-    // 이미 있는 곡이면 곡 정보는 그대로 둔다(수집·조회가 쓴 값을 사용자 입력 경로가 덮지 않게)
-    const exists = (await ref.get()).exists;
-    if (!exists)
-      batch.set(ref, {
-        mbid: found.mbid,
-        artist: found.artist,
-        artistMbid: found.artistMbid,
-        title: found.title,
-        key: songKey(found.artist, found.title),
-        titleKey: compareKey(found.title),
-        releaseYear: found.firstReleaseYear,
-        source: 'user_link',
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    // 곡 연결 규칙이 빼는 영상(짧은 영상·반응·티저 등)은 연결하지 않는다. 곡은 기준 곡으로 쓸 수 있다
-    if (!c.excluded) batch.set(ref.collection('links').doc(input.videoId), linkDoc(c.kind));
-    await batch.commit();
-    await seedEvent(ports.events, uid, 'musicbrainz');
-    return { songId: found.mbid, lowInfo: false };
+  // 1·2. 곡 목록 → MusicBrainz
+  const placed = await placeByNames(
+    { db, mbSearch: ports.mbSearch },
+    video,
+    { artist, title },
+    { linkedBy: 'user_link', source: 'user_link', now },
+  );
+  if (placed) {
+    await seedEvent(ports.events, uid, placed.via === 'catalog' ? 'catalog' : 'musicbrainz');
+    return { songId: placed.songId, lowInfo: false };
   }
 
   // 3. 정보가 적은 곡: 화면에는 영상 제목·채널만(YouTube 출처), 확인한 이름은 비공개 문서에만

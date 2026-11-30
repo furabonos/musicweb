@@ -580,7 +580,7 @@
     - unit `recommend.test.ts`(확장) — `lowInfo` 기준 곡의 후보 출처와 이유 문장, AI 호출 0건
     - e2e — 정보가 적은 곡 표시와 다른 근거 문장
 
-- [ ] **T39 밤 다시 대조와 채널 수집** — SPEC 4.4
+- [x] **T39 밤 다시 대조와 채널 수집** — SPEC 4.4
   - 의존: T11, T36
   - 산출물:
     - `jobs/rematch.ts`: `lowInfo` 곡을 확인 이름으로 MusicBrainz 재조회 → 찾으면 보통 곡 + 숫자 묶음, 30일 못 찾으면 중단

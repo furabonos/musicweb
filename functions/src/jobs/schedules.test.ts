@@ -48,6 +48,8 @@ describe('예약 시각', () => {
     // 예약 실행은 몇 초 늦게 시작할 수 있어, 앞 작업의 최대 실행 시간 끝과 다음 시작 사이에 1분 이상 둔다.
     // 음악 데이터를 쓰는 예약 작업을 새로 만들면 이 목록에 넣는다.
     const music = [
+      'rematchNightly',
+      'channelCollectNightly',
       'retryFailedSeedsNightly',
       'ingestNightly',
       'precomputeNightly',
