@@ -543,7 +543,7 @@
 
 사용자별 한도가 필요하므로 로그인(T24) 뒤에 한다.
 
-- [ ] **T36 YouTube 주소로 기준 곡** — SPEC 3.1, 4.4 / 스킬 `youtube-policy`, `song-matching`
+- [x] **T36 YouTube 주소로 기준 곡** — SPEC 3.1, 4.4 / 스킬 `youtube-policy`, `song-matching`
   - 의존: T24, T28
   - 산출물:
     - `packages/shared/src/youtubeUrl.ts`: `watch?v=`, `youtu.be/`, `music.youtube.com`, `shorts/`에서 영상 ID만 뽑기

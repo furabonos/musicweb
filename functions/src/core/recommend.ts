@@ -266,9 +266,17 @@ export async function recommend(
   const lastfm = ports.music.lastfmSimilar;
   if (lastfm) add('lastfm', await soft(ports, () => lastfm(seed.artist, seed.title, L.lastfm), []));
   // 같이 담긴 곡 (T40): 가중치(상한 있음) 큰 순서가 곧 순위다. 곡 목록에 있는 곡만(이름은 곡 목록에서)
+  // 보조 출처라 읽기에 실패해도 건너뛰고 오류만 남긴다(SPEC 4.3a "없으면 건너뜀")
   const cooccurOf = ports.cooccur;
   if (cooccurOf) {
-    const pairs = await soft(ports, () => cooccurOf(seed.songId), []);
+    const pairs = await cooccurOf(seed.songId).catch(async (err: unknown) => {
+      await ports.events.record({
+        type: 'error',
+        attrs: { code: errName(err), where: 'recommend.cooccur' },
+        outcome: 'error',
+      });
+      return [];
+    });
     if (pairs.length) {
       const docs = await ports.songs.byIds(pairs.map((p) => p.songId));
       add(

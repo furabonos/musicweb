@@ -950,17 +950,24 @@ describe('같이 담긴 곡 출처 (T40, SPEC 4.3a)', () => {
     expect(calls.filter((c) => c.startsWith('llm.'))).toEqual([]);
   });
 
-  it('곡 목록에 없는 곡 ID는 건너뛰고, 출처 장애가 나도 추천은 계속', async () => {
+  it('곡 목록에 없는 곡 ID는 건너뛰고, 집계를 못 읽어도 추천은 계속(오류만 남김)', async () => {
     const { ports } = setup(world({ aiCandidates: [] }));
     ports.cooccur = async () => [{ songId: 'not-in-catalog', weight: 9 }];
     const r = await recommend(ports, req({ count: 1 }), { uid: 'u1' }, { mode: 'precomputed' });
     expect(r.ok).toBe(true);
     const down = setup(world({ aiCandidates: [] }));
+    // 집계는 Firestore 읽기라 어떤 오류든 건너뛰고 오류만 남긴다
     down.ports.cooccur = async () => {
-      throw new SourceUnavailableError('listenbrainz', 503);
+      throw new Error('firestore unavailable');
     };
     expect(
       (await recommend(down.ports, req({ count: 1 }), { uid: 'u1' }, { mode: 'precomputed' })).ok,
     ).toBe(true);
+    expect(down.events).toContainEqual(
+      expect.objectContaining({
+        type: 'error',
+        attrs: { code: 'error', where: 'recommend.cooccur' },
+      }),
+    );
   });
 });

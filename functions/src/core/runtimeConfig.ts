@@ -20,7 +20,7 @@ export const SERVICE_COUNTERS = [
   'githubCalls',
   'prewarmAiMicroUsd',
 ] as const;
-export const USER_COUNTERS = ['playlists', 'searches', 'exports', 'explains'] as const;
+export const USER_COUNTERS = ['playlists', 'searches', 'exports', 'explains', 'links'] as const;
 export const FEATURES = ['create', 'ingest', 'autoIssue'] as const;
 
 export type ServiceCounter = (typeof SERVICE_COUNTERS)[number];
@@ -66,7 +66,8 @@ export const DEFAULT_RUNTIME: RuntimeConfig = {
       prewarmAiMicroUsd: 300_000, // $0.30. 밤 재생목록 미리 만들기의 AI 몫(aiCostMicroUsd 안에서 같이 예약, T44, D-056)
     },
     // explains: "자세한 이유" 버튼(AI 설명, T34)
-    user: { playlists: 10, searches: 3, exports: 1, explains: 10 },
+    // links: YouTube 주소로 기준 곡 넣기(T36, SPEC 6.3)
+    user: { playlists: 10, searches: 3, exports: 1, explains: 10, links: 5 },
   },
 };
 

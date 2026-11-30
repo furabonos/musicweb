@@ -1012,3 +1012,54 @@ a.brand {
   color: inherit;
   text-decoration: none;
 }
+
+/* YouTube 주소로 기준 곡 넣기 확인 창 (T36) */
+.link-confirm {
+  margin-top: 16px;
+  padding: 20px 24px;
+  text-align: left;
+}
+.link-confirm h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+.link-video {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.link-help {
+  margin: 0 0 16px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.link-source {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.link-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.link-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.link-fields input {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font: inherit;
+}
+.link-actions {
+  display: flex;
+  gap: 8px;
+}

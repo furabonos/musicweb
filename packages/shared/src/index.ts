@@ -18,3 +18,4 @@ export * from './matching/index.js';
 export * from './musicService.js';
 export * from './youtubeLink.js';
 export * from './seoulDay.js';
+export * from './youtubeUrl.js';

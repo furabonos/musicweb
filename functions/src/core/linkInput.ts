@@ -1,0 +1,309 @@
+import { createHash } from 'node:crypto';
+import { classify, compareKey } from '@musicweb/shared';
+import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
+import type { RecordingCandidate } from '../adapters/musicbrainz.js';
+import type { VideoDetail } from '../adapters/youtube-read.js';
+import { consume } from './budget.js';
+import { songKey } from './catalog.js';
+import type { EventSink } from './events.js';
+
+/**
+ * YouTube 주소로 기준 곡 넣기 (SPEC 4.4 "목록에 없는 곡", T36, D-041).
+ * 1. checkLink: 이미 곡 목록에 연결된 영상이면 그 곡. 아니면 videos.list(1단위)로 받아 음악 영상인지 본다
+ *    (분류 "10"이 아니거나 비공개·퍼가기 불가면 멈춤). 통과하면 제목 규칙으로 이름을 미리 채워 확인 창에 보낸다.
+ * 2. addFromLink: 사용자가 확인한 이름으로 곡 목록 → MusicBrainz 순서로 찾는다. 찾으면 보통 곡 + 연결,
+ *    못 찾으면 정보가 적은 곡(lowInfo, 이름은 비공개 문서 private/label에만) + 연결.
+ * - 영상 설명·태그는 저장하지 않고 AI에 넘기지 않는다(이 모듈은 AI를 쓰지 않는다).
+ * - 사용자별 하루 5회(`links`). 같은 영상은 하루에 한 번만 YouTube에 묻는다(`linkChecks/{videoId}`, 하루 뒤 정리).
+ */
+export const LINK_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
+export const MUSIC_CATEGORY = '10';
+
+export interface LinkPorts {
+  db: Firestore;
+  videos(ids: string[]): Promise<VideoDetail[]>;
+  mbSearch(artist: string, title: string, limit: number): Promise<RecordingCandidate[]>;
+  events: EventSink;
+  now?: () => Date;
+}
+
+export type CheckResult =
+  | { status: 'known'; songId: string; lowInfo: boolean }
+  | { status: 'not_music' }
+  | {
+      status: 'confirm';
+      videoId: string;
+      artist: string;
+      title: string;
+      /** 확인 창에 YouTube 출처와 함께 보여 줄 영상 제목·채널 */
+      ytTitle: string;
+      channelTitle: string;
+    };
+
+export class LinkInputError extends Error {
+  override name = 'LinkInputError';
+  constructor(readonly reason: 'linkExpired' | 'notMusic') {
+    super(reason);
+  }
+}
+
+/** 음악 영상이고 사이트에서 틀 수 있나 (분류는 YouTube가 준 값만) */
+export function isPlayableMusic(v: VideoDetail | undefined): v is VideoDetail {
+  return (
+    !!v &&
+    v.categoryId === MUSIC_CATEGORY &&
+    v.embeddable &&
+    // 재확인 작업(refresh)과 같은 기준: 공개 영상만(일부 공개는 25일 뒤 gone이 되고, 공유 재생목록으로 퍼질 수 있음)
+    v.privacyStatus === 'public'
+  );
+}
+
+const DECORATION =
+  /\s*[([【]\s*(?:official|lyric|lyrics|audio|video|mv|m\/v|visuali[sz]er|hd|4k|hq|music video|performance video)[^)\]】]*[)\]】]/gi;
+
+/** 확인 창에 미리 채울 이름(사용자가 고친다). 대소문자는 원래대로 둔다 */
+export function prefillNames(v: Pick<VideoDetail, 'title' | 'channelTitle'>): {
+  artist: string;
+  title: string;
+} {
+  const clean = (s: string) =>
+    s
+      .replace(DECORATION, ' ')
+      .replace(/\s+\|.*$/, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 200);
+  const topic = /^(.*?)\s*-\s*Topic$/i.exec(v.channelTitle.trim())?.[1];
+  if (topic) return { artist: clean(topic), title: clean(v.title) };
+  const dash = /^(.+?)\s+[-–—]\s+(.+)$/.exec(v.title);
+  if (dash?.[1] && dash[2]) return { artist: clean(dash[1]), title: clean(dash[2]) };
+  const channel = v.channelTitle.replace(/\s*(?:VEVO|Official)$/i, '').trim();
+  return { artist: clean(channel), title: clean(v.title) };
+}
+
+/** linkChecks 문서: 확인 창과 다음 단계에 필요한 것만(설명·태그 없음). 하루 뒤 정리된다 */
+export function linkCheckDoc(v: VideoDetail | undefined, now: Date) {
+  const base = {
+    checkedAt: Timestamp.fromDate(now),
+    expiresAt: Timestamp.fromMillis(now.getTime() + LINK_CHECK_TTL_MS),
+  };
+  if (!isPlayableMusic(v)) return { ok: false, ...base };
+  return {
+    ok: true,
+    ytTitle: v.title,
+    channelId: v.channelId,
+    channelTitle: v.channelTitle,
+    embeddable: v.embeddable,
+    madeForKids: v.madeForKids,
+    durationSec: v.durationSec,
+    ...base,
+  };
+}
+
+/** 정보가 적은 곡의 문서 ID: 영상 ID에서 만든 고정 값(같은 영상이면 같은 곡) */
+export const lowInfoSongId = (videoId: string) =>
+  `li-${createHash('sha256').update(`lowinfo:${videoId}`).digest('hex').slice(0, 24)}`;
+
+/** 이 영상이 active로 연결된 곡. 막힘(blocked)·다른 곡 판정(rejected)·없어짐(gone) 연결은 "아는 영상"이 아니다 */
+async function knownSong(db: Firestore, videoId: string) {
+  const links = await db.collectionGroup('links').where('videoId', '==', videoId).limit(10).get();
+  const active = links.docs.find((d) => d.get('status') === 'active');
+  const songRef = active?.ref.parent.parent;
+  if (!songRef?.path.startsWith('songs/')) return null;
+  const song = await songRef.get();
+  if (!song.exists) return null;
+  return { songId: song.id, lowInfo: song.get('lowInfo') === true || !song.get('mbid') };
+}
+
+/** 그 아티스트의 공식 채널(수집 대상 문서). 공식 음원·뮤직비디오 판별에 쓴다 */
+async function officialChannels(db: Firestore, artistMbid: unknown): Promise<string[]> {
+  if (typeof artistMbid !== 'string' || !artistMbid) return [];
+  const id = (await db.doc(`artists/${artistMbid}`).get()).get('channelId') as unknown;
+  return typeof id === 'string' ? [id] : [];
+}
+
+async function seedEvent(
+  events: EventSink,
+  uid: string,
+  result: 'known' | 'not_music' | 'catalog' | 'musicbrainz' | 'low_info',
+) {
+  await events.record({
+    type: 'seed_unlisted',
+    attrs: { path: 'link', result },
+    outcome: result === 'not_music' ? 'rejected' : 'ok',
+    actorUid: uid,
+  });
+}
+
+export async function checkLink(ports: LinkPorts, uid: string, videoId: string) {
+  const { db } = ports;
+  const now = (ports.now ?? (() => new Date()))();
+  const known = await knownSong(db, videoId);
+  if (known) {
+    await seedEvent(ports.events, uid, 'known');
+    return { status: 'known', ...known } satisfies CheckResult;
+  }
+  const ref = db.doc(`linkChecks/${videoId}`);
+  let check = (await ref.get()).data();
+  const fresh =
+    check?.checkedAt instanceof Timestamp &&
+    now.getTime() - check.checkedAt.toMillis() < LINK_CHECK_TTL_MS;
+  if (!fresh) {
+    // 새로 물을 때만 한도를 쓴다(같은 영상을 하루 안에 다시 넣으면 한도·할당량을 쓰지 않음).
+    // 한도를 먼저 쓴다: YouTube 호출이 실패해도 돌려주지 않는다(만들기와 같은 방식, D-063 — 실패를 되풀이해 할당량을 쓰지 못하게)
+    await consume(db, { user: { uid, counters: { links: 1 } }, feature: 'create', now });
+    const [video] = await ports.videos([videoId]);
+    check = linkCheckDoc(video?.videoId === videoId ? video : undefined, now);
+    await ref.set(check);
+  }
+  if (check?.ok !== true) {
+    await seedEvent(ports.events, uid, 'not_music');
+    return { status: 'not_music' } satisfies CheckResult;
+  }
+  const ytTitle = String(check.ytTitle ?? '');
+  const channelTitle = String(check.channelTitle ?? '');
+  return {
+    status: 'confirm',
+    videoId,
+    ...prefillNames({ title: ytTitle, channelTitle }),
+    ytTitle,
+    channelTitle,
+  } satisfies CheckResult;
+}
+
+export async function addFromLink(
+  ports: LinkPorts,
+  uid: string,
+  input: { videoId: string; artist: string; title: string },
+): Promise<{ songId: string; lowInfo: boolean }> {
+  const { db } = ports;
+  const now = (ports.now ?? (() => new Date()))();
+  const check = (await db.doc(`linkChecks/${input.videoId}`).get()).data();
+  const fresh =
+    check?.checkedAt instanceof Timestamp &&
+    now.getTime() - check.checkedAt.toMillis() < LINK_CHECK_TTL_MS;
+  // 확인 단계를 거치지 않았거나 하루가 지났으면 처음부터(화면이 다시 확인한다)
+  if (!fresh) throw new LinkInputError('linkExpired');
+  if (check.ok !== true) throw new LinkInputError('notMusic');
+
+  const known = await knownSong(db, input.videoId);
+  if (known) {
+    await seedEvent(ports.events, uid, 'known');
+    return known;
+  }
+  const artist = input.artist.trim();
+  const title = input.title.trim();
+  const video = {
+    videoId: input.videoId,
+    title: String(check.ytTitle ?? ''),
+    channelId: String(check.channelId ?? ''),
+    channelTitle: String(check.channelTitle ?? ''),
+    durationSec: typeof check.durationSec === 'number' ? check.durationSec : null,
+  };
+  const linkDoc = (kind: string) => ({
+    videoId: input.videoId,
+    kind,
+    status: 'active',
+    linkedBy: 'user_link',
+    ytTitle: video.title,
+    channelId: video.channelId,
+    embeddable: check.embeddable === true,
+    madeForKids: check.madeForKids === true,
+    durationSec: video.durationSec,
+    verifiedAt: Timestamp.fromDate(now),
+  });
+
+  // 1. 곡 목록에 같은 이름의 곡이 있으면 그 곡. 연결은 공식 음원·뮤직비디오로 판별될 때만 더한다
+  //    (사용자가 준 영상이 다른 곡·커버여도 그 곡의 연결을 더럽히지 않게)
+  const byKey = await db
+    .collection('songs')
+    .where('key', '==', songKey(artist, title))
+    .limit(5)
+    .get();
+  const inCatalog = byKey.docs.find((d) => d.get('lowInfo') !== true && !!d.get('mbid'));
+  if (inCatalog) {
+    const c = classify(video, {
+      artist: inCatalog.get('artist'),
+      title: inCatalog.get('title'),
+      officialChannelIds: await officialChannels(db, inCatalog.get('artistMbid')),
+    });
+    if (!c.excluded && (c.kind === 'official_audio' || c.kind === 'official_mv')) {
+      await inCatalog.ref.collection('links').doc(input.videoId).set(linkDoc(c.kind));
+    }
+    await seedEvent(ports.events, uid, 'catalog');
+    return { songId: inCatalog.id, lowInfo: false };
+  }
+
+  // 2. MusicBrainz: 제목과 아티스트가 모두 같은 녹음만(다른 아티스트의 같은 제목 곡·커버를 잡지 않음)
+  const found = (await ports.mbSearch(artist, title, 5))
+    .filter((r) => compareKey(r.title) === compareKey(title))
+    .filter((r) => compareKey(r.artist) === compareKey(artist))
+    .sort(
+      (a, b) =>
+        Number(a.disambiguation !== null) - Number(b.disambiguation !== null) || b.score - a.score,
+    )[0];
+  if (found) {
+    const ref = db.doc(`songs/${found.mbid}`);
+    const c = classify(video, {
+      artist: found.artist,
+      title: found.title,
+      officialChannelIds: await officialChannels(db, found.artistMbid),
+    });
+    const batch = db.batch();
+    // 이미 있는 곡이면 곡 정보는 그대로 둔다(수집·조회가 쓴 값을 사용자 입력 경로가 덮지 않게)
+    const exists = (await ref.get()).exists;
+    if (!exists)
+      batch.set(ref, {
+        mbid: found.mbid,
+        artist: found.artist,
+        artistMbid: found.artistMbid,
+        title: found.title,
+        key: songKey(found.artist, found.title),
+        titleKey: compareKey(found.title),
+        releaseYear: found.firstReleaseYear,
+        source: 'user_link',
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    // 곡 연결 규칙이 빼는 영상(짧은 영상·반응·티저 등)은 연결하지 않는다. 곡은 기준 곡으로 쓸 수 있다
+    if (!c.excluded) batch.set(ref.collection('links').doc(input.videoId), linkDoc(c.kind));
+    await batch.commit();
+    await seedEvent(ports.events, uid, 'musicbrainz');
+    return { songId: found.mbid, lowInfo: false };
+  }
+
+  // 3. 정보가 적은 곡: 화면에는 영상 제목·채널만(YouTube 출처), 확인한 이름은 비공개 문서에만
+  // 연결 말고는 정보가 없는 곡이라, 곡 연결 규칙이 빼는 영상이면 넣지 않는다
+  const c = classify(video, { artist, title });
+  if (c.excluded) throw new LinkInputError('notMusic');
+  const songId = lowInfoSongId(input.videoId);
+  const ref = db.doc(`songs/${songId}`);
+  const batch = db.batch();
+  batch.set(
+    ref,
+    {
+      mbid: null,
+      artist: '',
+      title: '',
+      artistMbid: null,
+      releaseYear: null,
+      lowInfo: true,
+      source: 'user_link',
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  );
+  batch.set(ref.collection('links').doc(input.videoId), linkDoc(c.kind));
+  batch.set(
+    ref.collection('private').doc('label'),
+    {
+      artist: artist.slice(0, 200),
+      title: title.slice(0, 200),
+      firstSeenAt: Timestamp.fromDate(now),
+      lastMatchTryAt: Timestamp.fromDate(now),
+    },
+    { merge: true },
+  );
+  await batch.commit();
+  await seedEvent(ports.events, uid, 'low_info');
+  return { songId, lowInfo: true };
+}

@@ -362,6 +362,11 @@
           "queryScope": "COLLECTION_GROUP"
         }
       ]
+    },
+    {
+      "collectionGroup": "cooccur",
+      "fieldPath": "pairs",
+      "indexes": []
     }
   ]
 }

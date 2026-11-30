@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callFunction, clearFirestore, emulatorDb } from '../testing/emulator.js';
+import { DEMO_SEED } from '@musicweb/shared/demo';
+import {
+  callFunction,
+  clearAuth,
+  clearFirestore,
+  emulatorDb,
+  googleSignIn,
+} from '../testing/emulator.js';
+import { FAKE_FOUND_MBID } from '../dev/fakeWorld.js';
+import { lowInfoSongId } from '../core/linkInput.js';
 import { seedDemoCatalog } from '../testing/demoCatalog.js';
 import { SUGGEST_LIMIT, suggestSongs } from './songs.js';
 
@@ -60,5 +69,204 @@ describe('songs-suggest', () => {
     expect((ok.result as { items: unknown[] }).items.length).toBeGreaterThan(0);
     const bad = await callFunction('songs-suggest', { q: 'x'.repeat(51) });
     expect(bad.error?.status).toBe('INVALID_ARGUMENT');
+  });
+});
+
+describe('YouTube 주소로 기준 곡 (T36, SPEC 4.4, D-041)', () => {
+  beforeEach(async () => {
+    await clearAuth();
+  });
+  const check = (videoId: string, token?: string) =>
+    callFunction('songs-checkLink', { videoId }, token);
+  const add = (videoId: string, artist: string, title: string, token?: string) =>
+    callFunction('songs-addFromLink', { videoId, artist, title }, token);
+  const linksUsed = async (uid: string) => {
+    const days = await db.collection(`users/${uid}/usage`).get();
+    return days.docs.reduce((n, d) => n + Number(d.get('links') ?? 0), 0);
+  };
+
+  it('로그인·약관 동의가 필요하다', async () => {
+    expect((await check('fakeMusic01')).error?.status).toBe('UNAUTHENTICATED');
+    const { token } = await googleSignIn('new@example.com', { agree: false });
+    expect((await check('fakeMusic01', token)).error?.details?.reason).toBe('consentRequired');
+  });
+
+  it('이미 곡 목록에 연결된 영상이면 그 곡(한도·YouTube 호출 없음)', async () => {
+    const { token, uid } = await googleSignIn('a@example.com');
+    const r = await check(DEMO_SEED.videoId, token);
+    expect(r.result).toEqual({ status: 'known', songId: DEMO_SEED.mbid, lowInfo: false });
+    expect(await linksUsed(uid)).toBe(0);
+  });
+
+  it('음악 영상이 아니면 not_music, 같은 영상을 하루 안에 다시 넣으면 한도를 다시 쓰지 않는다', async () => {
+    const { token, uid } = await googleSignIn('b@example.com');
+    expect((await check('fakeVlog001', token)).result).toEqual({ status: 'not_music' });
+    expect((await check('fakeVlog001', token)).result).toEqual({ status: 'not_music' });
+    expect(await linksUsed(uid)).toBe(1);
+    expect((await add('fakeVlog001', 'a', 'b', token)).error?.details?.reason).toBe('notMusic');
+  });
+
+  it('하루 5번까지, 6번째 새 영상은 거부(limit·links)', async () => {
+    const { token } = await googleSignIn('c@example.com');
+    for (let i = 1; i <= 5; i++) {
+      expect((await check(`zzzzzzzzzz${i}`, token)).error).toBeUndefined();
+    }
+    const sixth = await check('zzzzzzzzzz6', token);
+    expect(sixth.error?.status).toBe('RESOURCE_EXHAUSTED');
+    expect(sixth.error?.details).toMatchObject({
+      reason: 'limit',
+      scope: 'user',
+      counter: 'links',
+    });
+  });
+
+  it('확인 창 이름 → 곡 목록에 같은 이름이 있으면 그 곡, 그 곡으로 재생목록을 만든다', async () => {
+    const { token } = await googleSignIn('d@example.com');
+    const c = await check('fakeMusic01', token);
+    expect(c.result).toMatchObject({
+      status: 'confirm',
+      videoId: 'fakeMusic01',
+      artist: 'Central Cee',
+      title: 'Doja',
+      ytTitle: 'Central Cee - Doja (Official Video)',
+    });
+    const r = await add('fakeMusic01', 'Central Cee', 'Doja', token);
+    expect(r.result).toEqual({ songId: DEMO_SEED.mbid, lowInfo: false });
+    const made = await callFunction(
+      'playlists-create',
+      {
+        seedSongId: DEMO_SEED.mbid,
+        count: 5,
+        include: { live: false, cover: false, remix: false },
+        locale: 'en',
+      },
+      token,
+    );
+    expect(made.error).toBeUndefined();
+  });
+
+  it('MusicBrainz에서 찾으면 보통 곡 + 연결, 다시 넣으면 그 곡(known)', async () => {
+    const { token } = await googleSignIn('e@example.com');
+    expect((await check('fakeMusic03', token)).result).toMatchObject({ status: 'confirm' });
+    const r = await add('fakeMusic03', 'Real Artist', 'Real Song', token);
+    expect(r.result).toEqual({ songId: FAKE_FOUND_MBID, lowInfo: false });
+    const song = (await db.doc(`songs/${FAKE_FOUND_MBID}`).get()).data();
+    expect(song).toMatchObject({
+      mbid: FAKE_FOUND_MBID,
+      artist: 'Real Artist',
+      source: 'user_link',
+    });
+    const link = (await db.doc(`songs/${FAKE_FOUND_MBID}/links/fakeMusic03`).get()).data();
+    expect(link).toMatchObject({ status: 'active', linkedBy: 'user_link' });
+    expect(JSON.stringify(link)).not.toContain('description');
+    expect((await check('fakeMusic03', token)).result).toEqual({
+      status: 'known',
+      songId: FAKE_FOUND_MBID,
+      lowInfo: false,
+    });
+  });
+
+  it('못 찾으면 정보가 적은 곡: 공개 곡 문서에는 이름이 없고 확인 이름은 비공개 문서에만', async () => {
+    const { token } = await googleSignIn('f@example.com');
+    await check('fakeMusic02', token);
+    const r = await add('fakeMusic02', 'Nobody Known', 'Mystery Song', token);
+    const songId = lowInfoSongId('fakeMusic02');
+    expect(r.result).toEqual({ songId, lowInfo: true });
+    const song = (await db.doc(`songs/${songId}`).get()).data() ?? {};
+    expect(song).toMatchObject({ mbid: null, lowInfo: true, artist: '', title: '' });
+    expect(JSON.stringify(song)).not.toContain('Mystery');
+    expect((await db.doc(`songs/${songId}/private/label`).get()).data()).toMatchObject({
+      artist: 'Nobody Known',
+      title: 'Mystery Song',
+    });
+    // 정보가 적은 곡은 곡 고르기로 만들 수 없다(추천은 T38)
+    const made = await callFunction(
+      'playlists-create',
+      {
+        seedSongId: songId,
+        count: 5,
+        include: { live: false, cover: false, remix: false },
+        locale: 'en',
+      },
+      token,
+    );
+    expect(made.error?.details?.reason).toBe('seedSongNotFound');
+  });
+
+  it('영상 설명·태그는 확인 기록·곡·연결·비공개 이름 어디에도 없다, 이벤트는 경로·결과만', async () => {
+    const { token, uid } = await googleSignIn('h@example.com');
+    for (const [id, a, t] of [
+      ['fakeMusic01', 'Central Cee', 'Doja'],
+      ['fakeMusic02', 'Nobody Known', 'Mystery Song'],
+      ['fakeMusic03', 'Real Artist', 'Real Song'],
+    ] as const) {
+      await check(id, token);
+      expect((await add(id, a, t, token)).error).toBeUndefined();
+    }
+    const dump = async (col: string) =>
+      JSON.stringify((await db.collectionGroup(col).get()).docs.map((d) => d.data()));
+    for (const col of ['linkChecks', 'songs', 'links', 'private']) {
+      const text = await dump(col);
+      expect(text).not.toContain('FAKE-DESCRIPTION');
+      expect(text).not.toContain('faketag');
+    }
+    const events = (await db.collection('events').where('type', '==', 'seed_unlisted').get()).docs;
+    expect(events.map((e) => e.get('attrs.result')).sort()).toEqual([
+      'catalog',
+      'low_info',
+      'musicbrainz',
+    ]);
+    const text = JSON.stringify(events.map((e) => e.data()));
+    for (const secret of [uid, 'fakeMusic0', 'Mystery', 'Nobody', 'h@example.com']) {
+      expect(text).not.toContain(secret);
+    }
+  });
+
+  it('막힌·다른 곡 판정 연결이 있는 영상은 "아는 영상"이 아니다(확인 창으로)', async () => {
+    const { token } = await googleSignIn('i@example.com');
+    await db.doc(`songs/${DEMO_SEED.mbid}/links/fakeMusic01`).set({
+      videoId: 'fakeMusic01',
+      status: 'rejected',
+      kind: 'other',
+    });
+    expect((await check('fakeMusic01', token)).result).toMatchObject({ status: 'confirm' });
+  });
+
+  it('곡 연결 규칙이 빼는 영상(반응 영상)은 정보가 적은 곡으로도 넣지 않는다', async () => {
+    const { token } = await googleSignIn('j@example.com');
+    expect((await check('fakeReact01', token)).result).toMatchObject({ status: 'confirm' });
+    const r = await add('fakeReact01', 'Nobody Known', 'Mystery Song', token);
+    expect(r.error?.details?.reason).toBe('notMusic');
+    expect(
+      (await db.collectionGroup('links').where('videoId', '==', 'fakeReact01').get()).size,
+    ).toBe(0);
+  });
+
+  it('하루가 지나면 다시 물어 한도를 쓰고, 그 전 확인으로는 넣을 수 없다', async () => {
+    const { token, uid } = await googleSignIn('k@example.com');
+    await check('fakeMusic02', token);
+    expect(await linksUsed(uid)).toBe(1);
+    const old = new Date(Date.now() - 25 * 3600 * 1000);
+    await db.doc('linkChecks/fakeMusic02').update({ checkedAt: old });
+    expect(
+      (await add('fakeMusic02', 'Nobody Known', 'Mystery Song', token)).error?.details?.reason,
+    ).toBe('linkExpired');
+    await check('fakeMusic02', token);
+    expect(await linksUsed(uid)).toBe(2);
+  });
+
+  it('확인 단계 없이 넣기는 linkExpired, 잘못된 입력은 INVALID_ARGUMENT', async () => {
+    const { token } = await googleSignIn('g@example.com');
+    expect((await add('fakeMusic01', 'A', 'B', token)).error?.details?.reason).toBe('linkExpired');
+    for (const data of [{ videoId: 'short' }, { videoId: 'fakeMusic01', extra: 1 }]) {
+      expect((await callFunction('songs-checkLink', data, token)).error?.status).toBe(
+        'INVALID_ARGUMENT',
+      );
+    }
+    await check('fakeMusic01', token);
+    expect((await add('fakeMusic01', '  ', 'Doja', token)).error?.status).toBe('INVALID_ARGUMENT');
+    expect((await add('fakeMusic01', 'x'.repeat(201), 'Doja', token)).error?.status).toBe(
+      'INVALID_ARGUMENT',
+    );
   });
 });

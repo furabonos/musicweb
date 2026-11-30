@@ -4,6 +4,15 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { onCall } from './callable.js';
 import { z } from 'zod';
 import { handle } from './errors.js';
+import { createMusicBrainz } from '../adapters/musicbrainz.js';
+import { firestoreCallBudget } from '../adapters/music-http.js';
+import { createYouTubeRead, firestoreYtBudget } from '../adapters/youtube-read.js';
+import { fakeExternalEnabled } from '../config/runtimeEnv.js';
+import { MB_CONTACT, secrets } from '../config/secrets.js';
+import { addFromLink, checkLink, LinkInputError, type LinkPorts } from '../core/linkInput.js';
+import { assertConsented, assertNotBlocked } from '../core/playlists.js';
+import { fakeMusicAndYt } from '../dev/fakeWorld.js';
+import { callableEventSink } from './eventSink.js';
 
 /**
  * 곡 고르기 제안 (`songs-suggest`, SPEC 4.2 "고르기 화면", T33, D-049). 로그인 없이 부른다(App Check는 T23).
@@ -63,7 +72,96 @@ export async function suggestSongs(db: Firestore, q: string): Promise<Suggestion
   return [...out.values()];
 }
 
+const videoIdInput = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
+const checkLinkInput = z.strictObject({ videoId: videoIdInput });
+const addFromLinkInput = z.strictObject({
+  videoId: videoIdInput,
+  artist: z.string().trim().min(1).max(200),
+  title: z.string().trim().min(1).max(200),
+});
+
+/** 주소로 기준 곡 넣기의 외부 연결(에뮬레이터 가짜 프로젝트에서는 가짜). 쓰는 쪽만 그때 만든다(넣기는 YouTube를 부르지 않음) */
+function linkPorts(db: Firestore): LinkPorts {
+  const events = callableEventSink(db);
+  if (fakeExternalEnabled()) {
+    const fake = fakeMusicAndYt();
+    return { db, events, videos: fake.yt.videos, mbSearch: fake.music.mbSearch };
+  }
+  return {
+    db,
+    events,
+    videos: (ids) =>
+      createYouTubeRead({
+        apiKey: secrets.YOUTUBE_API_KEY.value(),
+        events,
+        budget: firestoreYtBudget(db, 'create'),
+      }).videos(ids),
+    mbSearch: (artist, title, limit) =>
+      createMusicBrainz({
+        events,
+        budget: firestoreCallBudget(db),
+        contact: MB_CONTACT.value(),
+      }).searchRecordings(artist, title, limit),
+  };
+}
+
+/** 로그인·차단·약관 동의를 확인한다(곡 목록에 새 곡을 넣는 쓰기라서, T36) */
+async function linkCaller(auth: { uid?: string } | undefined) {
+  if (!auth?.uid) throw new HttpsError('unauthenticated', 'sign in required');
+  const db = getFirestore();
+  await assertNotBlocked(db, auth.uid);
+  await assertConsented(db, auth.uid);
+  return { db, uid: auth.uid };
+}
+
+function parse<S extends z.ZodType>(schema: S, data: unknown): z.infer<S> {
+  const parsed = schema.safeParse(data);
+  if (!parsed.success)
+    throw new HttpsError('invalid-argument', 'invalid input', { reason: 'input' });
+  return parsed.data;
+}
+
+const linkError = (err: unknown) => {
+  if (err instanceof LinkInputError) {
+    throw new HttpsError('failed-precondition', err.reason, { reason: err.reason });
+  }
+  throw err;
+};
+
 export const songs = {
+  /**
+   * YouTube 주소 확인 (SPEC 4.4, T36): 이미 아는 영상이면 그 곡, 음악 영상이 아니면 not_music,
+   * 아니면 확인 창에 미리 채울 이름. 새로 물을 때만 하루 5회 한도와 YouTube 1단위를 쓴다.
+   * 음악 데이터를 부르지 않고 곡 목록에 쓰지도 않으므로 여러 요청을 같이 받는다(한 사람이 줄을 막지 않게)
+   */
+  checkLink: onCall(
+    { maxInstances: 3, secrets: [secrets.YOUTUBE_API_KEY, secrets.ACTOR_HASH_KEY] },
+    (req) =>
+      handle(async () => {
+        const { db, uid } = await linkCaller(req.auth);
+        const { videoId } = parse(checkLinkInput, req.data);
+        return checkLink(linkPorts(db), uid, videoId).catch(linkError);
+      }),
+  ),
+  /**
+   * 확인한 이름으로 곡 목록에 넣고 곡 ID를 돌려준다(곡 목록 → MusicBrainz → 정보가 적은 곡).
+   * 인스턴스 1개·동시 1개: "이미 연결된 영상" 확인과 쓰기가 겹치지 않게(D-030). MusicBrainz 초당 1회 줄은
+   * 인스턴스 안에서만 맞아서 만들기 함수와 동시에 부를 수 있다(넣기 한 번에 검색 1회라 받아들임, D-063)
+   */
+  addFromLink: onCall(
+    {
+      maxInstances: 1,
+      concurrency: 1,
+      timeoutSeconds: 60,
+      secrets: [secrets.ACTOR_HASH_KEY],
+    },
+    (req) =>
+      handle(async () => {
+        const { db, uid } = await linkCaller(req.auth);
+        const input = parse(addFromLinkInput, req.data);
+        return addFromLink(linkPorts(db), uid, input).catch(linkError);
+      }),
+  ),
   // 로그인 없이 부르므로 인스턴스·동시 처리 수를 묶는다(요청당 읽기 최대 40). App Check는 T23
   suggest: onCall({ maxInstances: 5, concurrency: 20 }, (req) =>
     handle(async () => {
