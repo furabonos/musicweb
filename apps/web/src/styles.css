@@ -114,6 +114,9 @@ h4 {
   color: var(--text-2);
   text-decoration: none;
 }
+.nav a.nav-admin {
+  color: var(--accent);
+}
 .lang {
   display: flex;
   gap: 4px;

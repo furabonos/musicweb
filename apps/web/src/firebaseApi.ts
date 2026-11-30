@@ -3,7 +3,7 @@ import {
   connectAuthEmulator,
   getAuth,
   GoogleAuthProvider,
-  onAuthStateChanged,
+  onIdTokenChanged,
   signInWithCredential,
   signInWithPopup,
   signOut,
@@ -81,7 +81,19 @@ export function createFirebaseApi(): MusicwebApi {
   };
 
   return {
-    onUser: (cb) => onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid } : null)),
+    // 토큰이 바뀔 때마다(로그인·로그아웃·관리자 표시를 맞춘 뒤 새로 받을 때) 관리자 표시를 다시 읽는다(T49).
+    // 늦게 온 이전 토큰의 결과는 버린다
+    onUser: (cb) => {
+      let seq = 0;
+      return onIdTokenChanged(auth, (u) => {
+        const mine = ++seq;
+        if (!u) return cb(null);
+        void u.getIdTokenResult().then(
+          (r) => mine === seq && cb({ uid: u.uid, admin: r.claims.admin === true }),
+          () => mine === seq && cb({ uid: u.uid, admin: false }),
+        );
+      });
+    },
     async signIn() {
       await signInWithPopup(auth, new GoogleAuthProvider());
       await syncClaims();
