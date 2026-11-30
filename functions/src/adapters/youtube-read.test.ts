@@ -118,9 +118,15 @@ describe('요청과 한도', () => {
     const c = client(() => ({ body: { items: [{ id: { videoId: 'abcdefghijk' } }] } }));
     expect(await c.yt.search('Radiohead Karma Police', { kind: 'job' })).toEqual(['abcdefghijk']);
     expect(c.spend).toHaveBeenLastCalledWith({ ytUnits: 0, ytSearchJob: 1 }, undefined);
-    await c.yt.search('x', { kind: 'user', uid: 'alice' });
+    // 사용자 요청은 몫이 둘(T37): 기준 곡 찾기·후보 연결. 둘 다 사용자 하루 검색 한도를 쓴다
+    await c.yt.search('x', { kind: 'seed', uid: 'alice' });
     expect(c.spend).toHaveBeenLastCalledWith(
-      { ytUnits: 0, ytSearchUser: 1 },
+      { ytUnits: 0, ytSearchSeed: 1 },
+      { uid: 'alice', searches: 1 },
+    );
+    await c.yt.search('x', { kind: 'candidate', uid: 'alice' });
+    expect(c.spend).toHaveBeenLastCalledWith(
+      { ytUnits: 0, ytSearchCandidate: 1 },
       { uid: 'alice', searches: 1 },
     );
     expect(c.urls[0]?.searchParams.get('videoEmbeddable')).toBe('true');

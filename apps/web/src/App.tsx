@@ -30,6 +30,7 @@ import { LINKS } from './legal/content';
 import { countVisit } from './visit';
 import { LinkConfirm } from './LinkConfirm';
 import { LowInfoNotice, SeedLabel } from './SeedLabel';
+import { SeedSearch } from './SeedSearch';
 
 /** 검색창 글자 수 상한. 서버(parseRequest)와 같게 코드 포인트로 센다. */
 export const MAX_REQUEST_CHARS = 200;
@@ -146,6 +147,8 @@ export function App({
   const [creating, setCreating] = useState(false);
   const [result, setResult] = useState<Success | null>(null);
   const [fail, setFail] = useState<CreateFailReason | null>(null);
+  // 곡을 못 찾았을 때 해석한 이름: "YouTube에서 찾아보기"(T37)에 쓴다
+  const [failSeed, setFailSeed] = useState<{ artist: string; title: string } | null>(null);
   const [error, setError] = useState<Message | null>(null);
   const [busyRow, setBusyRow] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
@@ -308,6 +311,12 @@ export function App({
         locale,
       ),
     );
+  /** 이름 검색(T37) 버튼: 실패 안내를 지우지 않고 로그인·동의만 확인한다 */
+  function searchAllowed() {
+    if (!user) setError({ key: 'errors.signIn' });
+    else if (needsConsent) nudgeConsent();
+    return !!user && !needsConsent;
+  }
   /** 로그인·동의 확인은 만들기와 같다. 통과하면 true */
   function linkAllowed() {
     setError(null);
@@ -374,6 +383,7 @@ export function App({
         setSavedId(null);
       } else {
         setFail(r.reason);
+        setFailSeed(r.seed ?? null);
       }
     } catch (err) {
       // 서버가 동의가 필요하다고 하면(약관 판이 바뀜 등) 위쪽 안내를 바로 띄우고 그리로 옮긴다. 아래 loadLeft가 다시 확인한다
@@ -665,6 +675,17 @@ export function App({
                     <li>{t('errors.example2')}</li>
                     <li>{t('errors.example3')}</li>
                   </ul>
+                  {fail === 'seed_not_found' && failSeed && (
+                    <SeedSearch
+                      key={`${failSeed.artist}|${failSeed.title}`}
+                      api={api}
+                      names={failSeed}
+                      allowed={searchAllowed}
+                      onKnown={(songId) => void fromSong(songId)}
+                      onPick={(videoId) => void checkLink(videoId)}
+                      onError={(err) => setError(errorMessage(err, locale))}
+                    />
+                  )}
                 </div>
               )}
             </section>

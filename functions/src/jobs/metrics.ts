@@ -340,7 +340,7 @@ export async function runMetrics(deps: MetricsDeps) {
     const evalAt = evalDoc?.at instanceof Timestamp ? evalDoc.at.toMillis() : 0;
     const matchingScore = evalDoc?.matching?.score;
     const prev = prevDoc.get('catalog.playableSongs.value') as unknown;
-    const usageNum = (k: keyof YtCounters) => {
+    const usageNum = (k: keyof YtCounters | 'ytSearchSeed' | 'ytSearchCandidate') => {
       const v = usageDoc.get(k) as unknown;
       return typeof v === 'number' ? v : 0;
     };
@@ -358,14 +358,16 @@ export async function runMetrics(deps: MetricsDeps) {
       previousPlayableSongs: typeof prev === 'number' ? prev : null,
       lookups: c.lookups,
       searchFreeLookups: c.searchFreeLookups,
+      // 사용자 요청 검색 = 기준 곡 몫 + 후보 몫(T37). T37 전 날짜 문서의 ytSearchUser도 더한다
       limits: {
         ytUnits: svc.ytUnits,
-        ytSearchUser: svc.ytSearchUser,
+        ytSearchUser: svc.ytSearchSeed + svc.ytSearchCandidate,
         ytSearchJob: svc.ytSearchJob,
       },
       usage: {
         ytUnits: usageNum('ytUnits'),
-        ytSearchUser: usageNum('ytSearchUser'),
+        ytSearchUser:
+          usageNum('ytSearchSeed') + usageNum('ytSearchCandidate') + usageNum('ytSearchUser'),
         ytSearchJob: usageNum('ytSearchJob'),
       },
     });

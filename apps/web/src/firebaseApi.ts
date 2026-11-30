@@ -18,6 +18,7 @@ import {
   type MusicwebApi,
   type OpenLinkMode,
   type PlayableItem,
+  type SeedSearchResult,
   type SharedPlaylist,
   type SongSuggestion,
   type StatusData,
@@ -118,6 +119,7 @@ export function createFirebaseApi(): MusicwebApi {
     status: () => call<StatusData>('status-get', {}),
     checkLink: (videoId) => call<LinkCheck>('songs-checkLink', { videoId }),
     addFromLink: (input) => call<{ songId: string; lowInfo: boolean }>('songs-addFromLink', input),
+    searchSeed: (names) => call<SeedSearchResult>('songs-searchSeed', names),
     me: () => call<MyAccount>('account-me', {}),
     consent: async (version) => {
       await call('account-consent', { version });

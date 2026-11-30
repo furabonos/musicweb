@@ -19,7 +19,8 @@ const REQUEST_TIMEOUT_MS = 15_000;
 
 export interface YtCost {
   ytUnits: number;
-  ytSearchUser?: number;
+  ytSearchSeed?: number;
+  ytSearchCandidate?: number;
   ytSearchJob?: number;
 }
 
@@ -39,6 +40,10 @@ export function firestoreYtBudget(db: Firestore, feature?: Feature): YtBudget {
       }),
   };
 }
+
+/** 검색을 누가 쓰나: 몫(카운터)이 다르다 */
+export type SearchWho =
+  { kind: 'job' } | { kind: 'seed'; uid: string } | { kind: 'candidate'; uid: string };
 
 export interface YouTubeReadDeps {
   apiKey: string;
@@ -244,17 +249,20 @@ export function createYouTubeRead(deps: YouTubeReadDeps) {
       }
       return out;
     },
-    /** 검색 (마지막 수단, 하루 100회 별도 한도 — 단위는 안 씀). who: 사용자 요청이면 user, 야간 작업이면 job. */
-    async search(
-      query: string,
-      who: { kind: 'job' } | { kind: 'user'; uid: string },
-      maxResults = 10,
-    ): Promise<string[]> {
+    /**
+     * 검색 (마지막 수단, 하루 100회 별도 한도 — 단위는 안 씀). who: 사용자 요청의 기준 곡 찾기(seed, T37)·
+     * 후보 연결 찾기(candidate), 야간 작업(job). 사용자 요청이면 사용자 하루 검색 한도도 쓴다.
+     */
+    async search(query: string, who: SearchWho, maxResults = 10): Promise<string[]> {
       const q = query.trim().slice(0, 200);
       if (!q) return [];
       // 검색은 단위가 아니라 횟수 한도(D-007)
       const cost: YtCost =
-        who.kind === 'job' ? { ytUnits: 0, ytSearchJob: 1 } : { ytUnits: 0, ytSearchUser: 1 };
+        who.kind === 'job'
+          ? { ytUnits: 0, ytSearchJob: 1 }
+          : who.kind === 'seed'
+            ? { ytUnits: 0, ytSearchSeed: 1 }
+            : { ytUnits: 0, ytSearchCandidate: 1 };
       const body = await get(
         'search',
         {
@@ -266,7 +274,7 @@ export function createYouTubeRead(deps: YouTubeReadDeps) {
         },
         cost,
         'search.list',
-        who.kind === 'user' ? { uid: who.uid, searches: 1 } : undefined,
+        who.kind === 'job' ? undefined : { uid: who.uid, searches: 1 },
       );
       return parseSearch(body);
     },

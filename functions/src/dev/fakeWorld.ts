@@ -27,8 +27,14 @@ function fakeParse(input: Record<string, unknown>) {
   const unsupported: string[] = [];
   if (year) unsupported.push('year');
   if (/\b(slow|chill|sad|happy|mood)\b|느린|신나는|잔잔/i.test(text)) unsupported.push('mood');
+  // 가짜 곡 목록에 없는 이름도 "like 제목 by 아티스트" 모양이면 읽는다(곡을 못 찾는 흐름·이름 검색 T37 시험용)
+  const named = /\blike\s+(.+?)\s+by\s+(.+?)\s*$/i.exec(text);
   return {
-    seed: found ? { artist: found.artist, title: found.title } : null,
+    seed: found
+      ? { artist: found.artist, title: found.title }
+      : named?.[1] && named[2]
+        ? { artist: named[2], title: named[1] }
+        : null,
     count: count ? Number(count[1]) : null,
     include: {
       live: /\blive\b|라이브/i.test(text),
@@ -106,19 +112,29 @@ export const FAKE_LINK_VIDEOS: Record<string, VideoDetail> = Object.fromEntries(
       ['fakeReact01', 'Nobody Known - Mystery Song (Reaction)', 'Some Reactor', '10'],
       // 음악 정보에 없는 곡이 가짜 곡 목록과 같은 채널에 올라옴(T38: 같은 채널의 곡으로 추천)
       ['fakeOnDemo1', 'Unknown Producer - Beat Tape (Official Audio)', 'Demo Uploads', '10'],
+      // 이름 검색(T37) 결과: "Unlisted Singer"를 찾으면 나온다. fakeSrchNoE는 재생 불가
+      ['fakeSrch001', 'Unlisted Singer - Hidden Track (Official Audio)', 'Demo Uploads', '10'],
+      ['fakeSrch002', 'Unlisted Singer - Hidden Track (Live)', 'Demo Uploads', '10'],
+      ['fakeSrch003', 'Hidden Track (Lyrics) - Unlisted Singer', 'Lyric Fan', '10'],
+      ['fakeSrch004', 'Unlisted Singer - Hidden Track (Cover)', 'Cover Kid', '10'],
+      ['fakeSrchNoE', 'Unlisted Singer - Hidden Track', 'Blocked Uploader', '10'],
+      ['fakeSrch005', 'Unlisted Singer - Hidden Track (sped up)', 'Edits', '10'],
     ] as const
   ).map(([videoId, title, channelTitle, categoryId]) => [
     videoId,
     {
       videoId,
       title,
-      channelId: videoId === 'fakeOnDemo1' ? 'UCdemo0000000000000000' : 'UCfake00000000000000000',
+      channelId:
+        videoId === 'fakeOnDemo1' || videoId === 'fakeSrch001'
+          ? 'UCdemo0000000000000000'
+          : 'UCfake00000000000000000',
       channelTitle,
       // 저장·AI 전달 금지 확인용(T36): 이 글이 어디에도 남으면 안 된다
       description: 'FAKE-DESCRIPTION-DO-NOT-STORE #faketag',
       durationSec: 200,
       publishedAt: '2024-01-01T00:00:00Z',
-      embeddable: videoId !== 'fakeNoEmbed',
+      embeddable: videoId !== 'fakeNoEmbed' && videoId !== 'fakeSrchNoE',
       madeForKids: false,
       privacyStatus: 'public',
       categoryId,
@@ -127,6 +143,16 @@ export const FAKE_LINK_VIDEOS: Record<string, VideoDetail> = Object.fromEntries(
 );
 
 export const FAKE_FOUND_MBID = 'f0000000-0000-4000-8000-000000000003';
+
+/**
+ * 가짜 YouTube 검색. 이름 검색(T37): "Unlisted Singer"면 결과 6개(상위 5개만 쓰므로 6번째 재생 불가 영상은 안 보임),
+ * 그 밖은 없음(후보 연결 검색도 이것을 쓴다)
+ */
+export function fakeSearch(query: string): string[] {
+  return /unlisted singer/i.test(query)
+    ? ['fakeSrch001', 'fakeSrch002', 'fakeSrch003', 'fakeSrch004', 'fakeSrch005', 'fakeSrchNoE']
+    : [];
+}
 
 /** 가짜 음악 데이터·YouTube. 기준 곡의 비슷한 곡 = 가짜 곡 목록의 나머지. */
 export function fakeMusicAndYt(): Pick<RecommendPorts, 'music' | 'yt'> {
@@ -166,7 +192,7 @@ export function fakeMusicAndYt(): Pick<RecommendPorts, 'music' | 'yt'> {
     yt: {
       videos: async (ids) =>
         ids.flatMap((id) => (FAKE_LINK_VIDEOS[id] ? [FAKE_LINK_VIDEOS[id]] : [])),
-      search: async () => [],
+      search: async (q) => fakeSearch(q),
     },
   };
 }

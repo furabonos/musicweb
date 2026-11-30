@@ -309,3 +309,95 @@ describe('YouTube 주소로 기준 곡 (T36, SPEC 4.4, D-041)', () => {
     );
   });
 });
+
+describe('이름으로 YouTube 검색해 기준 곡 고르기 (T37, SPEC 4.4)', () => {
+  beforeEach(async () => {
+    await clearAuth();
+  });
+  const search = (artist: string, title: string, token?: string) =>
+    callFunction('songs-searchSeed', { artist, title }, token);
+  const usage = async (uid: string, field: string) => {
+    const days = await db.collection(`users/${uid}/usage`).get();
+    return days.docs.reduce((n, d) => n + Number(d.get(field) ?? 0), 0);
+  };
+  const serviceUsed = async (field: string) => {
+    const days = await db.collection('usage').get();
+    return days.docs.reduce((n, d) => n + Number(d.get(field) ?? 0), 0);
+  };
+
+  it('로그인·동의가 필요하고, 곡 목록에 있으면 검색 0회로 그 곡', async () => {
+    expect((await search('Central Cee', 'Doja')).error?.status).toBe('UNAUTHENTICATED');
+    const { token, uid } = await googleSignIn('s1@example.com');
+    expect((await search('Central Cee', 'Doja', token)).result).toEqual({
+      status: 'known',
+      songId: DEMO_SEED.mbid,
+    });
+    expect(await usage(uid, 'searches')).toBe(0);
+    expect(await serviceUsed('ytSearchSeed')).toBe(0);
+  });
+
+  it('검색 1회(기준 곡 몫·사용자 검색 한도)로 틀 수 있는 상위 5개, 고르면 주소 한도를 쓰지 않고 확인 창', async () => {
+    const { token, uid } = await googleSignIn('s2@example.com');
+    const r = await search('Unlisted Singer', 'Hidden Track', token);
+    expect(r.error).toBeUndefined();
+    const out = r.result as { status: string; items: { videoId: string }[] };
+    expect(out.status).toBe('results');
+    expect(out.items.map((i) => i.videoId)).toEqual([
+      'fakeSrch001',
+      'fakeSrch002',
+      'fakeSrch003',
+      'fakeSrch004',
+      'fakeSrch005',
+    ]);
+    expect(await usage(uid, 'searches')).toBe(1);
+    expect(await serviceUsed('ytSearchSeed')).toBe(1);
+    expect(await serviceUsed('ytSearchCandidate')).toBe(0);
+    const check = await callFunction('songs-checkLink', { videoId: 'fakeSrch001' }, token);
+    expect(check.result).toMatchObject({ status: 'confirm', videoId: 'fakeSrch001' });
+    expect(await usage(uid, 'links')).toBe(0);
+    const events = await db.collection('events').where('type', '==', 'seed_unlisted').get();
+    expect(events.docs.map((d) => d.get('attrs'))).toContainEqual({
+      path: 'search',
+      result: 'results',
+    });
+    expect(JSON.stringify(events.docs.map((d) => d.data()))).not.toMatch(/Unlisted|Hidden/);
+  });
+
+  it('기준 곡 몫이 0이면 주소를 붙여 넣으라는 결과(사용자 한도도 쓰지 않음), 후보 몫은 그대로', async () => {
+    await db.doc('config/runtime').set({ limits: { service: { ytSearchSeed: 0 } } });
+    const { token, uid } = await googleSignIn('s3@example.com');
+    expect((await search('Unlisted Singer', 'Hidden Track', token)).result).toEqual({
+      status: 'paste_link',
+    });
+    expect(await usage(uid, 'searches')).toBe(0);
+    await db
+      .doc('config/runtime')
+      .set({ limits: { service: { ytSearchSeed: 50 }, user: { searches: 0 } } });
+    expect((await search('Unlisted Singer', 'Hidden Track', token)).result).toEqual({
+      status: 'paste_link',
+    });
+  });
+
+  it('만들기가 곡을 못 찾으면 해석한 이름을 함께 돌려주고, 10초 간격에서 빠진다(바로 검색해 고른 곡으로 만들 수 있게)', async () => {
+    const { token, uid } = await googleSignIn('s4@example.com');
+    const r = await callFunction(
+      'playlists-create',
+      { text: '10 songs like Hidden Track by Unlisted Singer', locale: 'en' },
+      token,
+    );
+    expect(r.result).toEqual({
+      ok: false,
+      reason: 'seed_not_found',
+      seed: { artist: 'Unlisted Singer', title: 'Hidden Track' },
+    });
+    expect((await db.doc(`users/${uid}`).get()).get('lastCreateAt')).toBeUndefined();
+    const again = await callFunction(
+      'playlists-create',
+      { text: '10 songs like Doja by Central Cee', locale: 'en' },
+      token,
+    );
+    expect((again.result as { ok: boolean }).ok).toBe(true);
+    // 만든 요청은 간격 기록이 남는다
+    expect((await db.doc(`users/${uid}`).get()).get('lastCreateAt')).toBeDefined();
+  });
+});

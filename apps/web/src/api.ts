@@ -40,7 +40,12 @@ export type CreateResult =
       unsupported: UnsupportedCode[];
       locale: Locale;
     }
-  | { ok: false; reason: CreateFailReason };
+  | {
+      ok: false;
+      reason: CreateFailReason;
+      /** 곡을 못 찾았을 때 해석한 이름(이름 검색 T37에 씀) */
+      seed?: { artist: string; title: string };
+    };
 
 /** 서버 거부. code는 callable 오류 코드, details는 서버가 준 이유(언어 문구는 화면이 고른다). */
 export class ApiError extends Error {
@@ -141,6 +146,13 @@ export type AdminAction =
   | 'runJob';
 
 /** YouTube 주소로 기준 곡 넣기(T36). 서버 `songs-checkLink` 응답 */
+/** 이름으로 YouTube 검색(T37). 서버 functions/src/core/seedSearch.ts와 같은 모양 */
+export type SeedSearchResult =
+  | { status: 'known'; songId: string }
+  | { status: 'results'; items: { videoId: string; ytTitle: string; channelTitle: string }[] }
+  | { status: 'none' }
+  | { status: 'paste_link' };
+
 export type LinkCheck =
   | { status: 'known'; songId: string; lowInfo: boolean }
   | { status: 'not_music' }
@@ -216,6 +228,8 @@ export interface MusicwebApi {
   visit(last: string | null): Promise<{ day: string; counted: boolean }>;
   /** YouTube 주소 확인(T36). 로그인·약관 동의 필요 */
   checkLink(videoId: string): Promise<LinkCheck>;
+  /** 곡을 못 찾았을 때 이름으로 YouTube 검색(T37). 하루 검색 한도를 쓴다 */
+  searchSeed(names: { artist: string; title: string }): Promise<SeedSearchResult>;
   /** 확인한 이름으로 곡 목록에 넣는다(T36). lowInfo면 정보가 적은 곡 */
   addFromLink(input: {
     videoId: string;

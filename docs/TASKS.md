@@ -558,7 +558,7 @@
     - integration `functions/src/api/songs.int.test.ts`(확장) — 6번째 링크 거부, MusicBrainz에서 찾으면 보통 곡, 못 찾으면 `lowInfo`, 확인 이름은 클라이언트가 못 읽음
     - e2e `apps/web/e2e/link-input.spec.ts` — 주소 입력 → 확인 → 재생목록 표시, 음악 아닌 영상 안내
 
-- [ ] **T37 이름 검색 몫과 링크 안내** — SPEC 4.4, 6.3
+- [x] **T37 이름 검색 몫과 링크 안내** — SPEC 4.4, 6.3
   - 의존: T04, T36
   - 산출물:
     - budget 카운터 `ytSearchUser` → `ytSearchSeed`(50) + `ytSearchCandidate`(30), `runtimeConfig`·관리자 한도 입력 스키마·기존 날짜 문서 읽기 호환

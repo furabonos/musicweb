@@ -55,7 +55,12 @@ export type CreateOutcome =
       unsupported: ParsedRequest['unsupported'];
       locale: Locale;
     }
-  | { ok: false; reason: ParseFailReason | SeedFailReason };
+  | {
+      ok: false;
+      reason: ParseFailReason | SeedFailReason;
+      /** 곡을 못 찾았을 때 해석한 이름(사용자 자신의 요청). 화면이 "YouTube에서 찾아보기"(T37)에 쓴다 */
+      seed?: { artist: string; title: string };
+    };
 
 /**
  * 화면에 보이는 기준 곡. 정보가 적은 곡(T38)이면 이름이 비고 영상 제목·채널(YouTube 출처)을 준다.
@@ -123,6 +128,27 @@ export async function assertCreateInterval(db: Firestore, uid: string, now: Date
 async function recordCreateAt(db: Firestore, events: EventSink, uid: string, now: Date) {
   try {
     await db.doc(`users/${uid}`).set({ lastCreateAt: Timestamp.fromDate(now) }, { merge: true });
+  } catch (err) {
+    await events.record({
+      type: 'error',
+      attrs: { code: errName(err), where: 'playlists.create_interval' },
+      outcome: 'error',
+      actorUid: uid,
+    });
+  }
+}
+
+/**
+ * 곡을 못 찾아 아무것도 만들지 않은 요청은 10초 간격에서 뺀다(T37: 바로 "YouTube에서 찾아보기"로 골라 만들 수 있게).
+ * 하루 만들기 한도는 이미 썼으므로 되풀이는 그쪽에서 막힌다. 그 사이 다른 요청이 기록을 바꿨으면 두지 않는다
+ */
+async function undoCreateAt(db: Firestore, events: EventSink, uid: string, now: Date) {
+  try {
+    const ref = db.doc(`users/${uid}`);
+    await db.runTransaction(async (tx) => {
+      const last = (await tx.get(ref)).get('lastCreateAt') as Timestamp | undefined;
+      if (last?.toMillis() === now.getTime()) tx.update(ref, { lastCreateAt: FieldValue.delete() });
+    });
   } catch (err) {
     await events.record({
       type: 'error',
@@ -236,6 +262,8 @@ export async function createPlaylist(
     if (rec.reason === 'seed_not_found' && req.seed && parsed.via !== 'pick') {
       const seed = req.seed;
       await softTally(events, () => deps.tally?.failure({ uid, ...seed }));
+      await undoCreateAt(db, events, uid, now);
+      return { ok: false, reason: rec.reason, seed: { artist: seed.artist, title: seed.title } };
     }
     return { ok: false, reason: rec.reason };
   }

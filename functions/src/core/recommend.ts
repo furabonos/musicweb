@@ -65,7 +65,7 @@ export interface RecommendPorts {
     videos(ids: string[]): Promise<VideoDetail[]>;
     search(
       query: string,
-      who: { kind: 'user'; uid: string },
+      who: { kind: 'candidate'; uid: string },
       maxResults?: number,
     ): Promise<string[]>;
   };
@@ -836,7 +836,7 @@ async function lookup(
         try {
           results = await ports.yt.search(
             `${song.artist} ${song.title}`,
-            { kind: 'user', uid: user.uid },
+            { kind: 'candidate', uid: user.uid },
             5,
           );
         } catch (err) {

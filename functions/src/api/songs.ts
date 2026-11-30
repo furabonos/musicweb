@@ -10,8 +10,9 @@ import { createYouTubeRead, firestoreYtBudget } from '../adapters/youtube-read.j
 import { fakeExternalEnabled } from '../config/runtimeEnv.js';
 import { MB_CONTACT, secrets } from '../config/secrets.js';
 import { addFromLink, checkLink, LinkInputError, type LinkPorts } from '../core/linkInput.js';
+import { seedSearch, type SeedSearchPorts } from '../core/seedSearch.js';
 import { assertConsented, assertNotBlocked } from '../core/playlists.js';
-import { fakeMusicAndYt } from '../dev/fakeWorld.js';
+import { fakeMusicAndYt, fakeSearch } from '../dev/fakeWorld.js';
 import { callableEventSink } from './eventSink.js';
 
 /**
@@ -105,6 +106,43 @@ function linkPorts(db: Firestore): LinkPorts {
   };
 }
 
+const searchSeedInput = z.strictObject({
+  artist: z.string().trim().min(1).max(200),
+  title: z.string().trim().min(1).max(200),
+});
+
+/**
+ * 이름 검색(T37)의 외부 연결. 검색은 기준 곡 몫(ytSearchSeed)과 사용자 하루 검색 한도를 쓴다.
+ * 가짜 모드에서도 같은 한도를 거친다(e2e가 몫 소진 안내를 확인).
+ */
+function seedSearchPorts(db: Firestore): SeedSearchPorts {
+  const events = callableEventSink(db);
+  if (fakeExternalEnabled()) {
+    const fake = fakeMusicAndYt();
+    const budget = firestoreYtBudget(db, 'create');
+    return {
+      db,
+      events,
+      search: async (q, uid, n) => {
+        await budget.spend({ ytUnits: 0, ytSearchSeed: 1 }, { uid, searches: 1 });
+        return fakeSearch(q).slice(0, n + 1);
+      },
+      videos: fake.yt.videos,
+    };
+  }
+  const yt = createYouTubeRead({
+    apiKey: secrets.YOUTUBE_API_KEY.value(),
+    events,
+    budget: firestoreYtBudget(db, 'create'),
+  });
+  return {
+    db,
+    events,
+    search: (q, uid, n) => yt.search(q, { kind: 'seed', uid }, n),
+    videos: (ids) => yt.videos(ids),
+  };
+}
+
 /** 로그인·차단·약관 동의를 확인한다(곡 목록에 새 곡을 넣는 쓰기라서, T36) */
 async function linkCaller(auth: { uid?: string } | undefined) {
   if (!auth?.uid) throw new HttpsError('unauthenticated', 'sign in required');
@@ -160,6 +198,19 @@ export const songs = {
         const { db, uid } = await linkCaller(req.auth);
         const input = parse(addFromLinkInput, req.data);
         return addFromLink(linkPorts(db), uid, input).catch(linkError);
+      }),
+  ),
+  /**
+   * 이름으로 YouTube 검색해 기준 곡 고르기 (SPEC 4.4, T37): 곡 목록에 있으면 그 곡(검색 0회), 아니면 검색 1회로
+   * 틀 수 있는 상위 5개. 몫·한도를 다 쓰면 주소를 붙여 넣으라고 안내(paste_link). 곡 목록에는 쓰지 않는다
+   */
+  searchSeed: onCall(
+    { maxInstances: 3, secrets: [secrets.YOUTUBE_API_KEY, secrets.ACTOR_HASH_KEY] },
+    (req) =>
+      handle(async () => {
+        const { db, uid } = await linkCaller(req.auth);
+        const input = parse(searchSeedInput, req.data);
+        return seedSearch(seedSearchPorts(db), uid, input);
       }),
   ),
   // 로그인 없이 부르므로 인스턴스·동시 처리 수를 묶는다(요청당 읽기 최대 40). App Check는 T23

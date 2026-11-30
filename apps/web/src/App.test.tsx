@@ -90,6 +90,7 @@ function fakeApi(over: Partial<MusicwebApi> = {}, signedIn = true) {
     visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
     checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
     addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
+    searchSeed: vi.fn(async () => ({ status: 'none' as const })),
     status: vi.fn(async () => {
       throw new Error('not used');
     }),
@@ -335,6 +336,7 @@ describe('플레이어 정리', () => {
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
       addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
+      searchSeed: vi.fn(async () => ({ status: 'none' as const })),
       status: async () => {
         throw new Error('not used');
       },
@@ -385,6 +387,7 @@ describe('공유 주소 /p/:id (보기 전용)', () => {
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
       addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
+      searchSeed: vi.fn(async () => ({ status: 'none' as const })),
       reportEmbedBlocked: vi.fn(async () => {}),
       ...over,
     } as unknown as MusicwebApi;
@@ -463,6 +466,7 @@ describe('현황판 /status (T21)', () => {
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
       addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
+      searchSeed: vi.fn(async () => ({ status: 'none' as const })),
       status: vi.fn(status),
     } as unknown as MusicwebApi;
     render(
@@ -551,6 +555,7 @@ describe('관리자 화면 /admin (T22)', () => {
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
       addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
+      searchSeed: vi.fn(async () => ({ status: 'none' as const })),
       adminOverview: vi.fn(async () => overview),
       admin: vi.fn(async () => ({})),
       // 약관 동의 여부(T25)는 모든 화면에서 읽는다
@@ -836,6 +841,7 @@ describe('자세한 이유 (T34)', () => {
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
       addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
+      searchSeed: vi.fn(async () => ({ status: 'none' as const })),
     });
     await ask();
     expect(screen.getByRole('button', { name: 'More detail' }).getAttribute('aria-disabled')).toBe(
@@ -952,6 +958,7 @@ describe('내 재생목록 /me (T24)', () => {
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
       addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
+      searchSeed: vi.fn(async () => ({ status: 'none' as const })),
       suggest: vi.fn(async () => []),
       ...over,
     } as unknown as MusicwebApi;
@@ -1129,6 +1136,7 @@ describe('약관 화면과 하단 링크 (T25)', () => {
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
       addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
+      searchSeed: vi.fn(async () => ({ status: 'none' as const })),
       suggest: vi.fn(async () => []),
       status: vi.fn(() => new Promise(() => {})),
       getPlaylist: vi.fn(() => new Promise(() => {})),
@@ -1188,6 +1196,7 @@ describe('관리자 링크 (T49)', () => {
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
       addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
+      searchSeed: vi.fn(async () => ({ status: 'none' as const })),
       me: vi.fn(async () => ME),
       adminOverview: vi.fn(async () => {
         throw new ApiError('permission-denied', { reason: 'notAdmin' });
@@ -1389,5 +1398,79 @@ describe('YouTube 주소로 기준 곡 (T36)', () => {
     await paste('songs like https://youtu.be/dQw4w9WgXcQ');
     expect(api.checkLink).not.toHaveBeenCalled();
     expect(api.create).toHaveBeenCalled();
+  });
+});
+
+describe('곡을 못 찾으면 이름으로 YouTube 검색 (T37)', () => {
+  async function ask(text = '10 songs like Hidden Track by Unlisted Singer') {
+    fireEvent.change(screen.getByLabelText('Describe the music you want'), {
+      target: { value: text },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Make it' }));
+    });
+  }
+  const notFound = {
+    ok: false as const,
+    reason: 'seed_not_found' as const,
+    seed: { artist: 'Unlisted Singer', title: 'Hidden Track' },
+  };
+
+  it('못 찾음 안내 안의 버튼으로 검색 → YouTube 출처 결과 → 고르면 주소 확인 흐름', async () => {
+    const api = fakeApi({
+      create: vi.fn(async () => notFound),
+      searchSeed: vi.fn(async () => ({
+        status: 'results' as const,
+        items: [
+          { videoId: 'fakeSrch001', ytTitle: 'Unlisted Singer - Hidden Track', channelTitle: 'Up' },
+          { videoId: 'fakeSrch002', ytTitle: 'Hidden Track (Live)', channelTitle: 'Fan' },
+        ],
+      })),
+      checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
+    });
+    await ask();
+    expect(api.searchSeed).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Search YouTube' }));
+    });
+    expect(api.searchSeed).toHaveBeenCalledWith({
+      artist: 'Unlisted Singer',
+      title: 'Hidden Track',
+    });
+    expect(screen.getByText('(Search results: YouTube)')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Hidden Track \(Live\)/ }));
+    });
+    expect(api.checkLink).toHaveBeenCalledWith('fakeSrch002');
+  });
+
+  it('한도를 다 쓰면 주소를 붙여 넣으라는 안내, 곡 목록에 있으면 바로 그 곡으로 만든다, 다른 실패에는 버튼이 없다', async () => {
+    fakeApi({
+      create: vi.fn(async () => notFound),
+      searchSeed: vi.fn(async () => ({ status: 'paste_link' as const })),
+    });
+    await ask();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Search YouTube' }));
+    });
+    expect(screen.getByText(/Paste the song's YouTube link/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Search YouTube' })).toBeNull();
+    cleanup();
+    const known = fakeApi({
+      create: vi.fn(async () => notFound),
+      searchSeed: vi.fn(async () => ({ status: 'known' as const, songId: 's-hidden' })),
+    });
+    await ask();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Search YouTube' }));
+    });
+    expect(known.createFromSong).toHaveBeenCalledWith(
+      expect.objectContaining({ seedSongId: 's-hidden' }),
+      'en',
+    );
+    cleanup();
+    fakeApi({ create: vi.fn(async () => ({ ok: false as const, reason: 'no_seed' as const })) });
+    await ask('something nice');
+    expect(screen.queryByRole('button', { name: 'Search YouTube' })).toBeNull();
   });
 });

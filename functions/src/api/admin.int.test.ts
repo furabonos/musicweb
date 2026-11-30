@@ -204,7 +204,8 @@ describe('관리자 callable: 성공과 기록', () => {
 
   it.each([
     ['YouTube 할당을 넘는 한도', { service: { ytUnits: 20_000 } }],
-    ['검색 합계 100 초과', { service: { ytSearchUser: 90 } }],
+    ['검색 합계 100 초과', { service: { ytSearchSeed: 60 } }],
+    ['옛 이름(T37 전)', { service: { ytSearchUser: 10 } }],
     ['모르는 카운터', { service: { unknown: 1 } }],
     ['음수', { user: { playlists: -1 } }],
     ['빈 입력', {}],
@@ -240,7 +241,12 @@ describe('긴급 정지가 바로 적용된다', () => {
     const input = { text: 'songs like Doja by Central Cee', locale: 'en' };
     const before = await call('playlists-create', input, admin.token);
     expect(before.error).toBeUndefined();
-    expect(before.result).toEqual({ ok: false, reason: 'seed_not_found' });
+    // 곡을 못 찾으면 해석한 이름도 함께 온다(이름 검색 T37)
+    expect(before.result).toEqual({
+      ok: false,
+      reason: 'seed_not_found',
+      seed: { artist: 'Central Cee', title: 'Doja' },
+    });
 
     const off = await call(
       'admin-setKillSwitch',
