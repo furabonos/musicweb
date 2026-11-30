@@ -1,4 +1,5 @@
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { readCooccur } from './cooccur.js';
 import { compareKey } from '@musicweb/shared';
 import type { createLastfm } from '../adapters/lastfm.js';
 import type { createListenBrainz } from '../adapters/listenbrainz.js';
@@ -93,6 +94,7 @@ export function firestoreRecommendPorts(deps: {
       await batch.commit();
       return true;
     },
+    cooccur: (songId) => readCooccur(db, songId),
     llm: deps.llm,
     events: deps.events,
     now,

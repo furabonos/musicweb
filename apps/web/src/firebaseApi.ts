@@ -12,6 +12,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/
 import {
   ApiError,
   type AdminOverview,
+  type LinkCheck,
   type MyAccount,
   type CreateResult,
   type MusicwebApi,
@@ -115,6 +116,8 @@ export function createFirebaseApi(): MusicwebApi {
       call<{ openLink: OpenLinkMode; savingMode?: boolean; noAi?: boolean }>('site-config', {}),
     visit: (last) => call<{ day: string; counted: boolean }>('site-visit', { last }),
     status: () => call<StatusData>('status-get', {}),
+    checkLink: (videoId) => call<LinkCheck>('songs-checkLink', { videoId }),
+    addFromLink: (input) => call<{ songId: string; lowInfo: boolean }>('songs-addFromLink', input),
     me: () => call<MyAccount>('account-me', {}),
     consent: async (version) => {
       await call('account-consent', { version });

@@ -52,7 +52,7 @@ describe('응답 해석 (손으로 만든 응답, D-027)', () => {
     ).toBeNull();
   });
 
-  it('videos.list → 제목·채널·길이·공개 상태·퍼가기·아동용', () => {
+  it('videos.list → 제목·채널·길이·공개 상태·퍼가기·아동용·분류', () => {
     const [v] = parseVideos(ytFixture('videos-radiohead.json'));
     expect(v).toEqual({
       videoId: 'rhKarmaMV01',
@@ -65,6 +65,7 @@ describe('응답 해석 (손으로 만든 응답, D-027)', () => {
       embeddable: true,
       madeForKids: false,
       privacyStatus: 'public',
+      categoryId: '10',
     });
   });
 

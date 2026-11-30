@@ -81,6 +81,8 @@ export interface RecommendPorts {
     kind: PlayableLink['kind'],
     now: Date,
   ): Promise<boolean>;
+  /** 같이 담긴 곡(T40, SPEC 4.3a): 3개 이상 재생목록에 함께 담긴 곡과 가중치(상한 있음). 없으면 건너뜀 */
+  cooccur?(songId: string): Promise<{ songId: string; weight: number }[]>;
   llm: Llm;
   events: EventSink;
   now?: () => Date;
@@ -144,7 +146,7 @@ export type RecommendResult =
     }
   | { ok: false; reason: SeedFailReason };
 
-type Source = 'listenbrainz' | 'similar_artist' | 'lastfm' | 'ai';
+type Source = 'listenbrainz' | 'similar_artist' | 'lastfm' | 'cooccur' | 'ai';
 interface Candidate {
   key: string;
   mbid: string | null;
@@ -161,7 +163,13 @@ interface Candidate {
 const CLOSENESS_WEIGHT = 3;
 const YEAR_WEIGHT = 0.5;
 
-const WEIGHT: Record<Source, number> = { listenbrainz: 3, similar_artist: 1.5, lastfm: 1, ai: 1 };
+const WEIGHT: Record<Source, number> = {
+  listenbrainz: 3,
+  similar_artist: 1.5,
+  lastfm: 1,
+  cooccur: 1.5,
+  ai: 1,
+};
 
 export async function recommend(
   ports: RecommendPorts,
@@ -257,6 +265,29 @@ export async function recommend(
   }
   const lastfm = ports.music.lastfmSimilar;
   if (lastfm) add('lastfm', await soft(ports, () => lastfm(seed.artist, seed.title, L.lastfm), []));
+  // 같이 담긴 곡 (T40): 가중치(상한 있음) 큰 순서가 곧 순위다. 곡 목록에 있는 곡만(이름은 곡 목록에서)
+  // 보조 출처라 읽기에 실패해도 건너뛰고 오류만 남긴다(SPEC 4.3a "없으면 건너뜀")
+  const cooccurOf = ports.cooccur;
+  if (cooccurOf) {
+    const pairs = await cooccurOf(seed.songId).catch(async (err: unknown) => {
+      await ports.events.record({
+        type: 'error',
+        attrs: { code: errName(err), where: 'recommend.cooccur' },
+        outcome: 'error',
+      });
+      return [];
+    });
+    if (pairs.length) {
+      const docs = await ports.songs.byIds(pairs.map((p) => p.songId));
+      add(
+        'cooccur',
+        pairs.flatMap((p) => {
+          const d = docs.get(p.songId);
+          return d ? [{ artist: d.artist, title: d.title, mbid: d.mbid }] : [];
+        }),
+      );
+    }
+  }
   const aiAtCandidates = ai.on;
   if (ai.on) add('ai', await aiCandidates(ports, seed, user.uid, ai));
   await step(ports, 'candidates', cands.size, 0, 0, user.uid);
@@ -801,10 +832,12 @@ export function ruleReason(
     if (source === 'similar_artist')
       return `${seed.artist} 팬이 좋아할 만한 비슷한 아티스트의 곡이에요.`;
     if (source === 'lastfm') return `「${seed.title}」 다음에 자주 재생되는 곡이에요.`;
+    if (source === 'cooccur') return `「${seed.title}」 재생목록에 같이 담긴 곡이에요.`;
     return `「${seed.title}」 청취자들이 함께 듣는 곡이에요.`;
   }
   if (source === 'similar_artist') return `From an artist similar to ${seed.artist}.`;
   if (source === 'lastfm') return `Often played alongside ${seed.title}.`;
+  if (source === 'cooccur') return `Often saved in sets with ${seed.title}.`;
   return `People who play ${seed.title} also play this.`;
 }
 

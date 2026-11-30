@@ -59,6 +59,8 @@ export interface VideoDetail {
   embeddable: boolean;
   madeForKids: boolean;
   privacyStatus: string;
+  /** YouTube가 준 분류(snippet.categoryId, "10" = Music). 주소로 기준 곡 넣기(T36)가 음악 영상인지 볼 때만 쓴다 */
+  categoryId?: string;
 }
 
 export interface UploadItem {
@@ -143,6 +145,7 @@ export function parseVideos(json: unknown): VideoDetail[] {
       embeddable: st.embeddable === true,
       madeForKids: st.madeForKids === true,
       privacyStatus: str(st.privacyStatus, 20),
+      categoryId: str(sn.categoryId, 4),
     });
   }
   return out;

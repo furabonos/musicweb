@@ -11,7 +11,7 @@
   "search.label": "듣고 싶은 음악을 말로 적어 주세요",
   "search.placeholder": "예: Central Cee의 Doja와 비슷한 곡 10개",
   "search.submit": "만들기",
-  "search.hints": "5~30곡 · “라이브 포함”, “커버 포함”이라고 적을 수 있어요 · 최대 {max}자",
+  "search.hints": "5~30곡 · “라이브 포함”, “커버 포함”이라고 적을 수 있어요 · YouTube 주소를 붙여 넣어도 돼요 · 최대 {max}자",
   "search.counter": "{used}/{max}",
   "search.tooLong": "{max}자를 넘었어요. 조금 줄여 주세요.",
   "progress.working": "재생목록을 만드는 중이에요. 최대 20초쯤 걸릴 수 있어요.",
@@ -284,5 +284,17 @@
   "admin.statChart": "지난 30일",
   "admin.statTable": "날짜별 숫자 보기",
   "admin.statDay": "날짜",
-  "nav.admin": "관리자 페이지"
+  "nav.admin": "관리자 페이지",
+  "link.title": "이 영상의 곡을 기준으로 할까요?",
+  "link.fromYouTube": "YouTube 영상:",
+  "link.help": "아티스트와 곡 이름이 맞는지 확인해 주세요. 이 이름으로 음악 정보를 찾습니다.",
+  "link.artist": "아티스트",
+  "link.song": "곡 이름",
+  "link.confirm": "이 곡으로 만들기",
+  "link.cancel": "취소",
+  "link.notMusic": "음악 영상이 아니거나 재생할 수 없는 영상이에요. 다른 주소를 넣어 주세요.",
+  "link.lowInfo": "음악 정보에서 이 곡을 찾지 못해 곡 목록에 정보가 적은 곡으로 넣어 두었어요. 이런 곡으로 비슷한 곡을 고르는 기능은 준비 중이에요. 곡 이름을 다시 확인하거나 다른 곡으로 해 보세요.",
+  "link.expired": "확인한 지 오래됐어요. 주소를 다시 넣어 주세요.",
+  "errors.linkLimit": "오늘 넣을 수 있는 YouTube 주소 수를 다 썼어요. {time}에 다시 채워져요.",
+  "admin.userCounter.links": "한 사람 하루 YouTube 주소 넣기"
 }

@@ -11,7 +11,7 @@
   "search.label": "Describe the music you want",
   "search.placeholder": "e.g. 10 songs like Doja by Central Cee",
   "search.submit": "Make it",
-  "search.hints": "5–30 songs · say “include live” or “include covers” · {max} characters max",
+  "search.hints": "5–30 songs · say “include live” or “include covers” · or paste a YouTube link · {max} characters max",
   "search.counter": "{used}/{max}",
   "search.tooLong": "That's over {max} characters. Shorten it a little.",
   "progress.working": "Building your set — this can take up to 20 seconds.",
@@ -284,5 +284,17 @@
   "admin.statChart": "Last 30 days",
   "admin.statTable": "Show numbers by day",
   "admin.statDay": "Day",
-  "nav.admin": "관리자 페이지"
+  "nav.admin": "관리자 페이지",
+  "link.title": "Use the song in this video?",
+  "link.fromYouTube": "YouTube video:",
+  "link.help": "Check the artist and song name. We look up music info with these names.",
+  "link.artist": "Artist",
+  "link.song": "Song",
+  "link.confirm": "Make a set from this song",
+  "link.cancel": "Cancel",
+  "link.notMusic": "That isn't a music video, or it can't be played here. Try another link.",
+  "link.lowInfo": "We couldn't find this song in our music info, so we added it to the song list with little info. Making sets from songs like this is coming soon. Check the names or try another song.",
+  "link.expired": "That check has expired. Paste the link again.",
+  "errors.linkLimit": "You've used today's YouTube links. They reset at {time}.",
+  "admin.userCounter.links": "YouTube links per person per day"
 }

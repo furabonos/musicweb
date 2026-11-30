@@ -34,6 +34,8 @@ const SERVER_ONLY = [
   // T48 관리자 통계 (D-061): 관리자도 직접 읽지 못하고 admin-overview로 받는다
   'siteStats/2026-11-30',
   'siteStats/2026-11',
+  // T36 주소 확인 기록(YouTube 데이터, 하루 뒤 정리)
+  'linkChecks/dQw4w9WgXcQ',
 ];
 const collectionOf = (path: string) => path.split('/').slice(0, -1).join('/');
 const WHO = { alice: as.alice, admin: as.admin, anon: as.anon };

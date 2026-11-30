@@ -88,6 +88,8 @@ function fakeApi(over: Partial<MusicwebApi> = {}, signedIn = true) {
     }),
     siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
     visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
+    checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
+    addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
     status: vi.fn(async () => {
       throw new Error('not used');
     }),
@@ -331,6 +333,8 @@ describe('플레이어 정리', () => {
       },
       siteConfig: async () => ({ openLink: 'direct' as const }),
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
+      checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
+      addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
       status: async () => {
         throw new Error('not used');
       },
@@ -379,6 +383,8 @@ describe('공유 주소 /p/:id (보기 전용)', () => {
       },
       siteConfig: async () => ({ openLink: 'direct' as const }),
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
+      checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
+      addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
       reportEmbedBlocked: vi.fn(async () => {}),
       ...over,
     } as unknown as MusicwebApi;
@@ -455,6 +461,8 @@ describe('현황판 /status (T21)', () => {
       },
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
+      checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
+      addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
       status: vi.fn(status),
     } as unknown as MusicwebApi;
     render(
@@ -541,6 +549,8 @@ describe('관리자 화면 /admin (T22)', () => {
       },
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
+      checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
+      addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
       adminOverview: vi.fn(async () => overview),
       admin: vi.fn(async () => ({})),
       // 약관 동의 여부(T25)는 모든 화면에서 읽는다
@@ -824,6 +834,8 @@ describe('자세한 이유 (T34)', () => {
     const api = fakeApi({
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const, savingMode: true })),
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
+      checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
+      addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
     });
     await ask();
     expect(screen.getByRole('button', { name: 'More detail' }).getAttribute('aria-disabled')).toBe(
@@ -938,6 +950,8 @@ describe('내 재생목록 /me (T24)', () => {
       // 삭제 뒤 첫 화면이 부르는 것
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
+      checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
+      addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
       suggest: vi.fn(async () => []),
       ...over,
     } as unknown as MusicwebApi;
@@ -1101,6 +1115,8 @@ describe('약관 화면과 하단 링크 (T25)', () => {
       },
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
+      checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
+      addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
       suggest: vi.fn(async () => []),
       status: vi.fn(() => new Promise(() => {})),
       getPlaylist: vi.fn(() => new Promise(() => {})),
@@ -1158,6 +1174,8 @@ describe('관리자 링크 (T49)', () => {
       },
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
       visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
+      checkLink: vi.fn(async () => ({ status: 'not_music' as const })),
+      addFromLink: vi.fn(async () => ({ songId: 'song-1', lowInfo: false })),
       me: vi.fn(async () => ME),
       adminOverview: vi.fn(async () => {
         throw new ApiError('permission-denied', { reason: 'notAdmin' });
@@ -1187,5 +1205,121 @@ describe('관리자 링크 (T49)', () => {
   ])('%s에는 보이지 않는다', (_name, user) => {
     show(user);
     expect(screen.queryByRole('link', { name: '관리자 페이지' })).toBeNull();
+  });
+});
+
+describe('YouTube 주소로 기준 곡 (T36)', () => {
+  const URL_ = 'https://youtu.be/dQw4w9WgXcQ?si=abc';
+  const CONFIRM = {
+    status: 'confirm' as const,
+    videoId: 'dQw4w9WgXcQ',
+    artist: 'Central Cee',
+    title: 'Doja (Remastered)',
+    ytTitle: 'Central Cee - Doja (Official Video)',
+    channelTitle: 'Central Cee',
+  };
+  async function paste(url = URL_) {
+    fireEvent.change(screen.getByLabelText('Describe the music you want'), {
+      target: { value: url },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Make it' }));
+    });
+  }
+
+  it('주소 → 확인 창(YouTube 제목·미리 채운 이름) → 이름을 고쳐 확인 → 그 곡으로 10곡 만들기', async () => {
+    const api = fakeApi({
+      checkLink: vi.fn(async () => CONFIRM),
+      addFromLink: vi.fn(async () => ({ songId: 's-doja', lowInfo: false })),
+    });
+    await paste();
+    expect(api.checkLink).toHaveBeenCalledWith('dQw4w9WgXcQ');
+    expect(api.create).not.toHaveBeenCalled();
+    const form = await screen.findByTestId('link-confirm');
+    expect(form.textContent).toContain('YouTube video: Central Cee - Doja (Official Video)');
+    expect(within(form).getByLabelText('Artist')).toHaveProperty('value', 'Central Cee');
+    fireEvent.change(within(form).getByLabelText('Song'), { target: { value: ' Doja ' } });
+    await act(async () => {
+      fireEvent.click(within(form).getByRole('button', { name: 'Make a set from this song' }));
+    });
+    expect(api.addFromLink).toHaveBeenCalledWith({
+      videoId: 'dQw4w9WgXcQ',
+      artist: 'Central Cee',
+      title: 'Doja',
+    });
+    expect(api.createFromSong).toHaveBeenCalledWith(
+      { seedSongId: 's-doja', count: 10, include: { live: false, cover: false, remix: false } },
+      'en',
+    );
+    expect(await screen.findByRole('heading', { name: 'Your set' })).toBeTruthy();
+    expect(screen.queryByTestId('link-confirm')).toBeNull();
+  });
+
+  it('이미 아는 영상이면 확인 창 없이 바로 만들고, 음악 영상이 아니면 안내', async () => {
+    const api = fakeApi({
+      checkLink: vi.fn(async () => ({ status: 'known' as const, songId: 's-1', lowInfo: false })),
+    });
+    await paste();
+    expect(api.createFromSong).toHaveBeenCalledWith(
+      expect.objectContaining({ seedSongId: 's-1' }),
+      'en',
+    );
+    cleanup();
+    const other = fakeApi(); // 기본: not_music
+    await paste('youtube.com/watch?v=dQw4w9WgXcQ');
+    expect((await screen.findByTestId('link-note')).textContent).toMatch(/isn't a music video/);
+    expect(other.createFromSong).not.toHaveBeenCalled();
+  });
+
+  it('정보가 적은 곡이면(이미 있거나 새로 넣어도) 만들지 않고 솔직하게 안내', async () => {
+    const api = fakeApi({
+      checkLink: vi.fn(async () => CONFIRM),
+      addFromLink: vi.fn(async () => ({ songId: 'li-1', lowInfo: true })),
+    });
+    await paste();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Make a set from this song' }));
+    });
+    expect((await screen.findByTestId('link-note')).textContent).toMatch(/coming soon/);
+    expect(api.createFromSong).not.toHaveBeenCalled();
+    cleanup();
+    const known = fakeApi({
+      checkLink: vi.fn(async () => ({ status: 'known' as const, songId: 'li-1', lowInfo: true })),
+    });
+    await paste();
+    expect((await screen.findByTestId('link-note')).textContent).toMatch(/coming soon/);
+    expect(known.createFromSong).not.toHaveBeenCalled();
+  });
+
+  it('주소 한도를 다 쓰면 주소 한도 문구, 취소하면 확인 창이 닫힌다, 로그인 전엔 서버를 부르지 않는다', async () => {
+    fakeApi({
+      checkLink: vi.fn(async () => {
+        throw new ApiError('resource-exhausted', {
+          reason: 'limit',
+          scope: 'user',
+          counter: 'links',
+          resetAt: '2026-12-01T08:00:00Z',
+        });
+      }),
+    });
+    await paste();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/used today's YouTube links/);
+    cleanup();
+    fakeApi({ checkLink: vi.fn(async () => CONFIRM) });
+    await paste();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('link-confirm')).toBeNull();
+    cleanup();
+    const out = fakeApi({}, false);
+    await paste();
+    expect(out.checkLink).not.toHaveBeenCalled();
+    expect((await screen.findByRole('alert')).textContent).toBeTruthy();
+  });
+
+  it('문장 속 주소는 평소처럼 문장으로 만든다', async () => {
+    const api = fakeApi();
+    await paste('songs like https://youtu.be/dQw4w9WgXcQ');
+    expect(api.checkLink).not.toHaveBeenCalled();
+    expect(api.create).toHaveBeenCalled();
   });
 });

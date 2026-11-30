@@ -1,3 +1,4 @@
+import type { VideoDetail } from '../adapters/youtube-read.js';
 import { compareKey } from '@musicweb/shared';
 import { DEMO_SEED, DEMO_SIMILAR, DEMO_SONGS } from '@musicweb/shared/demo';
 import type { Llm, LlmBudget, StructuredRequest } from '../adapters/llm.js';
@@ -88,12 +89,60 @@ export function fakeLlm(budget?: LlmBudget): Llm {
   };
 }
 
+/**
+ * 주소로 기준 곡 넣기(T36) 시험용 가짜 영상. 곡 목록에 이름이 있는 음악 영상, 어디에도 없는 음악 영상, 음악이 아닌 영상.
+ */
+export const FAKE_LINK_VIDEOS: Record<string, VideoDetail> = Object.fromEntries(
+  (
+    [
+      ['fakeMusic01', 'Central Cee - Doja (Official Video)', 'Central Cee', '10'],
+      ['fakeMusic02', 'Nobody Known - Mystery Song (Official Audio)', 'Nobody Known', '10'],
+      ['fakeMusic03', 'Real Artist - Real Song (Official Audio)', 'Real Artist', '10'],
+      ['fakeVlog001', 'My weekend vlog', 'Some Vlogger', '22'],
+      ['fakeReact01', 'Nobody Known - Mystery Song (Reaction)', 'Some Reactor', '10'],
+    ] as const
+  ).map(([videoId, title, channelTitle, categoryId]) => [
+    videoId,
+    {
+      videoId,
+      title,
+      channelId: 'UCfake00000000000000000',
+      channelTitle,
+      // 저장·AI 전달 금지 확인용(T36): 이 글이 어디에도 남으면 안 된다
+      description: 'FAKE-DESCRIPTION-DO-NOT-STORE #faketag',
+      durationSec: 200,
+      publishedAt: '2024-01-01T00:00:00Z',
+      embeddable: true,
+      madeForKids: false,
+      privacyStatus: 'public',
+      categoryId,
+    },
+  ]),
+);
+
+export const FAKE_FOUND_MBID = 'f0000000-0000-4000-8000-000000000003';
+
 /** 가짜 음악 데이터·YouTube. 기준 곡의 비슷한 곡 = 가짜 곡 목록의 나머지. */
 export function fakeMusicAndYt(): Pick<RecommendPorts, 'music' | 'yt'> {
   return {
     music: {
       lbSearch: async () => [],
-      mbSearch: async () => [],
+      // 주소로 넣기(T36): 이 이름만 MusicBrainz에서 "찾는다"
+      mbSearch: async (artist, title) =>
+        compareKey(artist) === 'real artist' && compareKey(title) === 'real song'
+          ? [
+              {
+                mbid: FAKE_FOUND_MBID,
+                title: 'Real Song',
+                artist: 'Real Artist',
+                artistMbid: null,
+                firstReleaseYear: 2020,
+                score: 100,
+                disambiguation: null,
+                lengthMs: null,
+              },
+            ]
+          : [],
       similarRecordings: async (mbid) =>
         mbid === DEMO_SEED.mbid
           ? DEMO_SIMILAR.map((s, i) => ({
@@ -108,6 +157,10 @@ export function fakeMusicAndYt(): Pick<RecommendPorts, 'music' | 'yt'> {
       getRecording: async () => null,
       works: async () => new Map(),
     },
-    yt: { videos: async () => [], search: async () => [] },
+    yt: {
+      videos: async (ids) =>
+        ids.flatMap((id) => (FAKE_LINK_VIDEOS[id] ? [FAKE_LINK_VIDEOS[id]] : [])),
+      search: async () => [],
+    },
   };
 }

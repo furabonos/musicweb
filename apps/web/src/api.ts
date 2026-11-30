@@ -40,7 +40,7 @@ export class ApiError extends Error {
   override name = 'ApiError';
   constructor(
     readonly code: string,
-    readonly details: { reason?: string; scope?: string; resetAt?: string } = {},
+    readonly details: { reason?: string; scope?: string; counter?: string; resetAt?: string } = {},
   ) {
     super(code);
   }
@@ -133,6 +133,19 @@ export type AdminAction =
   | 'setExportTester'
   | 'runJob';
 
+/** YouTube 주소로 기준 곡 넣기(T36). 서버 `songs-checkLink` 응답 */
+export type LinkCheck =
+  | { status: 'known'; songId: string; lowInfo: boolean }
+  | { status: 'not_music' }
+  | {
+      status: 'confirm';
+      videoId: string;
+      artist: string;
+      title: string;
+      ytTitle: string;
+      channelTitle: string;
+    };
+
 /** 곡 고르기(T33) */
 export interface SongSuggestion {
   songId: string;
@@ -194,6 +207,14 @@ export interface MusicwebApi {
   siteConfig(): Promise<{ openLink: OpenLinkMode; savingMode?: boolean; noAi?: boolean }>;
   /** 방문 세기(관리자 통계, T48). last: 이 브라우저가 마지막으로 센 날짜. 센 날짜를 돌려준다 */
   visit(last: string | null): Promise<{ day: string; counted: boolean }>;
+  /** YouTube 주소 확인(T36). 로그인·약관 동의 필요 */
+  checkLink(videoId: string): Promise<LinkCheck>;
+  /** 확인한 이름으로 곡 목록에 넣는다(T36). lowInfo면 정보가 적은 곡 */
+  addFromLink(input: {
+    videoId: string;
+    artist: string;
+    title: string;
+  }): Promise<{ songId: string; lowInfo: boolean }>;
   /** 공개 현황판 수치와 운영 일지 (로그인 불필요) */
   status(): Promise<StatusData>;
   /** 내 재생목록·오늘 남은 만들기 횟수(T24). 로그인 필요 */

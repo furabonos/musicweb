@@ -144,3 +144,14 @@ test('곡 고르기: 목록에 없음 안내', async ({ page }) => {
   await expect(page.getByText(/^Not in our song list yet\./)).toBeVisible();
   await page.screenshot({ path: join(dir, '09-picker-nomatch.png') });
 });
+
+test('YouTube 주소 확인 창 (T36)', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page, 'linker@example.com');
+  await page.getByLabel('Describe the music you want').fill('https://youtu.be/fakeMusic01');
+  await page.getByRole('button', { name: 'Make it' }).click();
+  await expect(page.getByTestId('link-confirm')).toBeVisible();
+  await shot(page, '10-link-confirm');
+  await page.getByRole('button', { name: '한국어' }).click();
+  await shot(page, '10b-link-confirm-ko');
+});

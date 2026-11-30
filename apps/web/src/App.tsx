@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
-import { SUPPORTED_LOCALES, TERMS_VERSION, type Locale, type MusicService } from '@musicweb/shared';
+import {
+  SUPPORTED_LOCALES,
+  TERMS_VERSION,
+  videoIdFromUrl,
+  type Locale,
+  type MusicService,
+} from '@musicweb/shared';
 import {
   ApiError,
   type CreateFailReason,
   type CreateResult,
+  type LinkCheck,
   type MusicwebApi,
   type SignedInUser,
   type OpenLinkMode,
@@ -21,9 +28,12 @@ import { SongRow } from './SongRow';
 import { LegalView } from './legal/LegalView';
 import { LINKS } from './legal/content';
 import { countVisit } from './visit';
+import { LinkConfirm } from './LinkConfirm';
 
 /** 검색창 글자 수 상한. 서버(parseRequest)와 같게 코드 포인트로 센다. */
 export const MAX_REQUEST_CHARS = 200;
+/** 주소로 넣은 곡으로 만들 때의 곡 수(곡 고르기 기본값과 같음, T36) */
+const LINK_COUNT = 10;
 export const countChars = (s: string) => [...s.trim()].length;
 
 const LOCALE_NAMES: Record<Locale, string> = { en: 'EN', ko: '한국어' };
@@ -61,11 +71,18 @@ function errorMessage(err: unknown, locale: Locale): Message {
       ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(at)
       : '';
     return {
-      key: err.details.scope === 'user' ? 'errors.userLimit' : 'errors.serviceLimit',
+      key:
+        err.details.scope !== 'user'
+          ? 'errors.serviceLimit'
+          : err.details.counter === 'links'
+            ? 'errors.linkLimit'
+            : 'errors.userLimit',
       vars: { time },
     };
   }
   if (reason === 'tooFast') return { key: 'errors.tooFast' };
+  if (reason === 'linkExpired') return { key: 'link.expired' };
+  if (reason === 'notMusic') return { key: 'link.notMusic' };
   if (reason === 'consentRequired') return { key: 'errors.consent' };
   if (reason === 'noSpare') return { key: 'errors.noSpare' };
   if (reason === 'blocked') return { key: 'errors.blocked' };
@@ -253,7 +270,71 @@ export function App({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (creating || over || used === 0) return;
-    await run(() => api.create(text, locale));
+    // YouTube 주소 하나만 넣었으면 그 영상의 곡을 기준 곡으로(T36)
+    const videoId = videoIdFromUrl(text);
+    if (videoId) await checkLink(videoId);
+    else await run(() => api.create(text, locale));
+  }
+
+  // YouTube 주소로 기준 곡 넣기(T36): 확인 창(이름 두 칸)과 결과 안내
+  const [linkCheck, setLinkCheck] = useState<Extract<LinkCheck, { status: 'confirm' }> | null>(
+    null,
+  );
+  const [linkNote, setLinkNote] = useState<'link.notMusic' | 'link.lowInfo' | null>(null);
+  const fromSong = (songId: string) =>
+    run(() =>
+      api.createFromSong(
+        {
+          seedSongId: songId,
+          count: LINK_COUNT,
+          include: { live: false, cover: false, remix: false },
+        },
+        locale,
+      ),
+    );
+  /** 로그인·동의 확인은 만들기와 같다. 통과하면 true */
+  function linkAllowed() {
+    setError(null);
+    setFail(null);
+    setLinkNote(null);
+    if (!user) setError({ key: 'errors.signIn' });
+    else if (needsConsent) setError({ key: 'errors.consent' });
+    return !!user && !needsConsent;
+  }
+  async function checkLink(videoId: string) {
+    if (!linkAllowed()) return;
+    setLinkCheck(null);
+    setCreating(true);
+    let r: LinkCheck;
+    try {
+      r = await api.checkLink(videoId);
+    } catch (err) {
+      setError(errorMessage(err, locale));
+      return;
+    } finally {
+      setCreating(false);
+    }
+    if (r.status === 'not_music') setLinkNote('link.notMusic');
+    else if (r.status === 'confirm') setLinkCheck(r);
+    else if (r.lowInfo) setLinkNote('link.lowInfo');
+    else await fromSong(r.songId);
+  }
+  async function confirmLink(names: { artist: string; title: string }) {
+    if (!linkCheck || !linkAllowed()) return;
+    setCreating(true);
+    let r: { songId: string; lowInfo: boolean };
+    try {
+      r = await api.addFromLink({ videoId: linkCheck.videoId, ...names });
+    } catch (err) {
+      setError(errorMessage(err, locale));
+      if (err instanceof ApiError && err.details.reason === 'linkExpired') setLinkCheck(null);
+      return;
+    } finally {
+      setCreating(false);
+    }
+    setLinkCheck(null);
+    if (r.lowInfo) setLinkNote('link.lowInfo');
+    else await fromSong(r.songId);
   }
 
   /** 곡 고르기와 검색창이 같이 쓰는 만들기 흐름 */
@@ -532,6 +613,20 @@ export function App({
                 <div className="notice notice-info" role="status">
                   <span className="spinner" aria-hidden="true" />
                   {t('progress.working')}
+                </div>
+              )}
+              {linkCheck && (
+                <LinkConfirm
+                  key={linkCheck.videoId}
+                  check={linkCheck}
+                  busy={creating}
+                  onConfirm={(names) => void confirmLink(names)}
+                  onCancel={() => setLinkCheck(null)}
+                />
+              )}
+              {linkNote && (
+                <div className="notice notice-warn" role="status" data-testid="link-note">
+                  {t(linkNote)}
                 </div>
               )}
               {error && (
