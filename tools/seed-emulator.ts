@@ -132,15 +132,23 @@ export async function setRuntime(
     savingMode?: boolean;
     /** 사용자 하루 만들기 한도(T24) */
     userPlaylists?: number;
+    /** 서비스 하루 기준 곡 찾기 검색 몫(T37) */
+    ytSearchSeed?: number;
   },
   host = '127.0.0.1:8080',
 ) {
   const doc: Record<string, unknown> = {};
   const mask: string[] = [];
+  const limits: { user?: Record<string, number>; service?: Record<string, number> } = {};
   if (fields.userPlaylists !== undefined) {
-    doc.limits = toValue({ user: { playlists: fields.userPlaylists } });
+    limits.user = { playlists: fields.userPlaylists };
     mask.push('limits.user.playlists');
   }
+  if (fields.ytSearchSeed !== undefined) {
+    limits.service = { ytSearchSeed: fields.ytSearchSeed };
+    mask.push('limits.service.ytSearchSeed');
+  }
+  if (mask.length) doc.limits = toValue(limits);
   if (fields.youtubeOpenLink) doc.youtubeOpenLink = str(fields.youtubeOpenLink);
   if (fields.savingMode) {
     const day = new Intl.DateTimeFormat('en-CA', {

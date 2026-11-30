@@ -30,6 +30,11 @@ export interface ParsedRequest {
   include: { live: boolean; cover: boolean; remix: boolean };
   locale: Locale;
   unsupported: (typeof UNSUPPORTED)[number][];
+  /**
+   * 정보가 적은 곡을 기준 곡으로 고른 요청(T38, 곡 ID로 만들기만). 이때 seed는 null이다:
+   * 사용자가 확인한 이름은 화면·저장 결과에 쓰지 않는다(SPEC 3.1)
+   */
+  lowInfoSeedId?: string;
 }
 
 /** not_understood: AI 없이(절약 모드·키 없음·AI 오류) 규칙으로도 기준 곡을 못 읽음 — 사용자에게 다시 묻는다 */

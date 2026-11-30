@@ -39,6 +39,18 @@ test.beforeEach(async () => {
           method: 'Minutes when simple mode was on.',
         },
       },
+      unlisted: {
+        unlistedRequestRate: {
+          value: 0.25,
+          unit: 'rate',
+          method: 'Requests for songs not in our list divided by all requests.',
+        },
+        unlistedViaLinkRate: { value: 0.6, unit: 'rate', method: 'Share added by link.' },
+        unlistedViaSearchRate: { value: 0.4, unit: 'rate', method: 'Share found by search.' },
+        songsAddedByRequests: { value: 3, unit: 'count', method: 'New songs from links.' },
+        lowInfoRemovedRate: { value: 0.2, unit: 'rate', method: 'Removed in little-info sets.' },
+        normalRemovedRate: { value: null, unit: 'rate', method: 'Removed in other sets.' },
+      },
       github: {
         updatedAt: new Date('2026-11-23T13:15:00Z'),
         approvalRate: { value: 0.5, unit: 'rate', method: 'Merged divided by merged or closed.' },
@@ -98,6 +110,17 @@ test('로그아웃 상태로 /status — 수치·계산 방법·갱신 시각·�
     'Sets made without calling AI divided by all sets.',
   );
   await expect(metric('aiCostPerSet')).toContainText('$0.0021');
+  // 목록에 없는 곡 (T41): 지표와 계산 방법, 값이 없으면 "아직 없음"
+  await expect(page.getByRole('heading', { name: 'Songs not in our list' })).toBeVisible();
+  await expect(metric('unlistedRequestRate')).toContainText('25%');
+  await expect(metric('unlistedRequestRate')).toContainText(
+    'Requests for songs not in our list divided by all requests.',
+  );
+  await expect(metric('unlistedViaLinkRate')).toContainText('60%');
+  await expect(metric('unlistedViaSearchRate')).toContainText('40%');
+  await expect(metric('songsAddedByRequests')).toContainText('3');
+  await expect(metric('lowInfoRemovedRate')).toContainText('20%');
+  await expect(metric('normalRemovedRate')).toContainText('No data yet');
   await expect(metric('aiCostPerSet')).toContainText('All AI spending divided by sets made.');
   await expect(metric('savingModeMinutes')).toContainText('45 min');
   await expect(metric('savingModeMinutes')).toContainText('Minutes when simple mode was on.');

@@ -208,7 +208,7 @@ describe('만들기 흐름에서', () => {
       'alice',
       { text: 'Karma Police by Radiohead', locale: 'en' },
     );
-    expect(out).toEqual({ ok: false, reason: 'seed_not_found' });
+    expect(out).toMatchObject({ ok: false, reason: 'seed_not_found' });
     expect(events).toContainEqual(
       expect.objectContaining({
         type: 'error',

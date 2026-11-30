@@ -19,6 +19,7 @@ const ADMIN = 'admin@example.com';
 const REQUEST = '10 songs like Doja by Central Cee';
 
 interface Item {
+  artist?: string;
   songId: string;
   title: string;
   reason: string | null;
@@ -555,6 +556,158 @@ describe('곡 고르기로 만들기 (T33)', () => {
       token,
     );
     expect(bad.error?.status).toBe('INVALID_ARGUMENT');
+  });
+});
+
+describe('정보가 적은 기준 곡으로 만들기 (T38, SPEC 4.4)', () => {
+  const LI = 'li-test000000000000000001';
+  async function seedLowInfo() {
+    const ref = db.doc(`songs/${LI}`);
+    await ref.set({
+      mbid: null,
+      artist: '',
+      title: '',
+      artistMbid: null,
+      releaseYear: null,
+      lowInfo: true,
+      source: 'user_link',
+    });
+    await ref.collection('links').doc('liVideo0001').set({
+      videoId: 'liVideo0001',
+      kind: 'other',
+      status: 'active',
+      linkedBy: 'user_link',
+      ytTitle: 'Upload Title On Demo Channel',
+      // 가짜 곡 목록의 곡들과 같은 채널
+      channelId: 'UCdemo0000000000000000',
+      channelTitle: 'Demo Channel',
+      embeddable: true,
+      madeForKids: false,
+      durationSec: 200,
+      verifiedAt: new Date(),
+    });
+    await ref
+      .collection('private')
+      .doc('label')
+      .set({ artist: 'Secret Label Artist', title: 'Secret Label Title' });
+  }
+
+  it('같은 채널의 곡으로 만들고(AI 0건), 결과·재생목록 문서에 확인한 이름이 없으며, 영상 제목은 열 때마다 연결에서 읽고, 자세한 이유는 거부', async () => {
+    // AI 비용 상한 0: AI를 한 번이라도 부르면 절약 모드가 켜진다. 추천 방식은 기본(AI)
+    await db.doc('config/runtime').set({ limits: { service: { aiCostMicroUsd: 0 } } });
+    await seedLowInfo();
+    const { token, uid } = await googleSignIn(ADMIN);
+    const r = await callFunction(
+      'playlists-create',
+      {
+        seedSongId: LI,
+        count: 5,
+        include: { live: false, cover: false, remix: false },
+        locale: 'en',
+      },
+      token,
+    );
+    expect(r.error).toBeUndefined();
+    const out = r.result as Created & { seed: unknown };
+    expect(out.items).toHaveLength(5);
+    expect(out.items.map((i) => i.songId)).not.toContain(LI);
+    expect(out.items.every((i) => i.reason === 'Uploaded on the same channel.')).toBe(true);
+    expect(out.seed).toEqual({
+      artist: '',
+      title: '',
+      lowInfo: { videoTitle: 'Upload Title On Demo Channel', channelTitle: 'Demo Channel' },
+    });
+    expect(JSON.stringify(out)).not.toContain('Secret');
+    expect((await db.doc('config/runtime').get()).get('savingMode.active')).not.toBe(true);
+    expect(await eventsOf('ai_fallback')).toEqual([]);
+
+    // 오래 남는 재생목록 문서: 이름도 영상 제목(YouTube 데이터)도 없고 정보가 적은 곡 표시만
+    const doc = (await db.doc(`playlists/${out.id}`).get()).data();
+    expect(doc?.title).toBe('');
+    expect(doc?.seed).toEqual({ songId: LI, artist: '', title: '', lowInfo: true });
+    expect(JSON.stringify(doc)).not.toMatch(/Secret|Upload Title|Demo Channel/);
+    const request = (await db.doc(`playlists/${out.id}/private/request`).get()).data();
+    expect(JSON.stringify(request)).not.toContain('Secret');
+    // 밤 미리 만들기 집계에 넣지 않는다
+    expect((await db.collection('requestTally').get()).docs.map((d) => d.id)).not.toContain(
+      `song_${LI}`,
+    );
+
+    // 열 때: 연결의 지금 제목을 읽는다
+    await db.doc(`songs/${LI}/links/liVideo0001`).update({ ytTitle: 'Renamed Upload' });
+    const got = (await callFunction('playlists-get', { id: out.id }, token)).result as {
+      seed: unknown;
+    };
+    expect(got.seed).toEqual({
+      artist: '',
+      title: '',
+      lowInfo: { videoTitle: 'Renamed Upload', channelTitle: 'Demo Channel' },
+    });
+
+    const explain = await callFunction('playlists-explain', { id: out.id }, token);
+    expect(explain.error?.status).toBe('FAILED_PRECONDITION');
+    expect(explain.error?.details).toEqual({ reason: 'lowInfoSeed' });
+    // 한도를 쓰기 전에 거부한다
+    const usage = await db.collection(`users/${uid}/usage`).get();
+    expect(usage.docs.every((d) => !d.get('explains'))).toBe(true);
+
+    // 연결이 없어지면 공유 화면은 그래도 열리고 "볼 수 없는 영상"(빈 제목)
+    await db.doc(`songs/${LI}/links/liVideo0001`).update({ status: 'gone' });
+    const gone = (await callFunction('playlists-get', { id: out.id }, token)).result as {
+      seed: unknown;
+      items: unknown[];
+    };
+    expect(gone.seed).toEqual({
+      artist: '',
+      title: '',
+      lowInfo: { videoTitle: '', channelTitle: '' },
+    });
+    expect(gone.items).toHaveLength(5);
+  });
+
+  it('같은 채널 곡이 없어도 확인한 아티스트 이름이 곡 목록에 있으면 그 아티스트 곡(2곡까지)으로 고른다', async () => {
+    await seedLowInfo();
+    await db.doc(`songs/${LI}/links/liVideo0001`).update({ channelId: 'UCnobodyElse000000000000' });
+    await db
+      .doc(`songs/${LI}/private/label`)
+      .set({ artist: 'Central Cee', title: 'Unknown Track' });
+    const { token } = await googleSignIn(ADMIN);
+    const r = await callFunction(
+      'playlists-create',
+      {
+        seedSongId: LI,
+        count: 10,
+        include: { live: false, cover: false, remix: false },
+        locale: 'en',
+      },
+      token,
+    );
+    expect(r.error).toBeUndefined();
+    const out = r.result as Created & { items: (Item & { artist: string })[] };
+    // 곡 키 앞부분이 "central cee|"인 곡만(공동 작업 "Dave & Central Cee"는 아님), 기준 곡 아티스트 상한 2곡
+    expect(out.items).toHaveLength(2);
+    expect(out.items.every((i) => i.artist === 'Central Cee')).toBe(true);
+    expect(out.items.every((i) => i.reason === 'Close in genre and mood info.')).toBe(true);
+    expect(JSON.stringify(out)).not.toContain('Unknown Track');
+  });
+
+  it('연결이 없어진 정보가 적은 곡은 거부(seed_not_found), 정보가 적은 곡의 비공개 이름 문서는 클라이언트가 못 읽는다', async () => {
+    await seedLowInfo();
+    await db.doc(`songs/${LI}/links/liVideo0001`).update({ status: 'gone' });
+    const { token } = await googleSignIn(ADMIN);
+    const r = await callFunction(
+      'playlists-create',
+      {
+        seedSongId: LI,
+        count: 5,
+        include: { live: false, cover: false, remix: false },
+        locale: 'en',
+      },
+      token,
+    );
+    expect(r.error).toBeUndefined();
+    expect(r.result).toEqual({ ok: false, reason: 'seed_not_found' });
+    expect((await anonymousGet(`songs/${LI}/private/label`)).status).toBe(403);
   });
 });
 

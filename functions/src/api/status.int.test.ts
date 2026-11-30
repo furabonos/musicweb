@@ -66,6 +66,17 @@ describe('readStatus', () => {
     expect(JSON.stringify(s)).not.toContain('never returned');
   });
 
+  it('목록에 없는 곡 묶음도 정해진 지표·필드만 넘긴다 (T41)', async () => {
+    await db.doc('metrics/current').set({
+      unlisted: {
+        unlistedRequestRate: { value: 0.5, unit: 'rate', method: 'm', secret: 'name' },
+        notAMetric: { value: 1, unit: 'count', method: 'x' },
+      },
+    });
+    const s = await readStatus(db);
+    expect(s.unlisted).toEqual({ unlistedRequestRate: { value: 0.5, unit: 'rate', method: 'm' } });
+  });
+
   it('아직 아무 지표가 없어도 빈 모양으로 답한다', async () => {
     const s = await readStatus(db);
     expect(s).toEqual({
@@ -73,6 +84,7 @@ describe('readStatus', () => {
       service: {},
       catalog: {},
       ai: {},
+      unlisted: {},
       github: null,
       opsLog: [],
     });

@@ -29,6 +29,8 @@ import { LegalView } from './legal/LegalView';
 import { LINKS } from './legal/content';
 import { countVisit } from './visit';
 import { LinkConfirm } from './LinkConfirm';
+import { LowInfoNotice, SeedLabel } from './SeedLabel';
+import { SeedSearch } from './SeedSearch';
 
 /** 검색창 글자 수 상한. 서버(parseRequest)와 같게 코드 포인트로 센다. */
 export const MAX_REQUEST_CHARS = 200;
@@ -92,6 +94,7 @@ function errorMessage(err: unknown, locale: Locale): Message {
   if (reason === 'savingMode') return { key: 'explain.off' };
   if (reason === 'noAi') return { key: 'explain.noAi' };
   if (reason === 'explainFailed') return { key: 'explain.failed' };
+  if (reason === 'lowInfoSeed') return { key: 'explain.lowInfo' };
   if (reason === 'lastSong') return { key: 'errors.lastSong' };
   if (reason === 'alreadySaved') return { key: 'errors.alreadySaved' };
   return { key: 'errors.generic' };
@@ -144,6 +147,8 @@ export function App({
   const [creating, setCreating] = useState(false);
   const [result, setResult] = useState<Success | null>(null);
   const [fail, setFail] = useState<CreateFailReason | null>(null);
+  // 곡을 못 찾았을 때 해석한 이름: "YouTube에서 찾아보기"(T37)에 쓴다
+  const [failSeed, setFailSeed] = useState<{ artist: string; title: string } | null>(null);
   const [error, setError] = useState<Message | null>(null);
   const [busyRow, setBusyRow] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
@@ -294,7 +299,7 @@ export function App({
   const [linkCheck, setLinkCheck] = useState<Extract<LinkCheck, { status: 'confirm' }> | null>(
     null,
   );
-  const [linkNote, setLinkNote] = useState<'link.notMusic' | 'link.lowInfo' | null>(null);
+  const [linkNote, setLinkNote] = useState<'link.notMusic' | null>(null);
   const fromSong = (songId: string) =>
     run(() =>
       api.createFromSong(
@@ -306,6 +311,12 @@ export function App({
         locale,
       ),
     );
+  /** 이름 검색(T37) 버튼: 실패 안내를 지우지 않고 로그인·동의만 확인한다 */
+  function searchAllowed() {
+    if (!user) setError({ key: 'errors.signIn' });
+    else if (needsConsent) nudgeConsent();
+    return !!user && !needsConsent;
+  }
   /** 로그인·동의 확인은 만들기와 같다. 통과하면 true */
   function linkAllowed() {
     setError(null);
@@ -330,7 +341,7 @@ export function App({
     }
     if (r.status === 'not_music') setLinkNote('link.notMusic');
     else if (r.status === 'confirm') setLinkCheck(r);
-    else if (r.lowInfo) setLinkNote('link.lowInfo');
+    // 정보가 적은 곡도 기준 곡으로 쓴다(T38: 같은 채널·같이 담긴 곡 등으로 고름)
     else await fromSong(r.songId);
   }
   async function confirmLink(names: { artist: string; title: string }) {
@@ -347,8 +358,7 @@ export function App({
       setCreating(false);
     }
     setLinkCheck(null);
-    if (r.lowInfo) setLinkNote('link.lowInfo');
-    else await fromSong(r.songId);
+    await fromSong(r.songId);
   }
 
   /** 곡 고르기와 검색창이 같이 쓰는 만들기 흐름 */
@@ -373,6 +383,7 @@ export function App({
         setSavedId(null);
       } else {
         setFail(r.reason);
+        setFailSeed(r.seed ?? null);
       }
     } catch (err) {
       // 서버가 동의가 필요하다고 하면(약관 판이 바뀜 등) 위쪽 안내를 바로 띄우고 그리로 옮긴다. 아래 loadLeft가 다시 확인한다
@@ -403,7 +414,9 @@ export function App({
   // 바꾸기로 이유 없는 곡이 생기면 다시 누를 수 있다(저장된 이유는 서버가 다시 쓰므로 새 곡 몫만 AI에 간다)
   const explainDone =
     !!result && details?.id === result.id && result.items.every((i) => i.songId in details.reasons);
-  const explainBlocked = explaining || aiOff !== null || explainDone;
+  // 정보가 적은 기준 곡은 AI에 줄 기준 곡 이름이 없어 자세한 이유를 쓰지 않는다(T38)
+  const lowInfoSeed = !!result?.seed.lowInfo;
+  const explainBlocked = explaining || aiOff !== null || explainDone || lowInfoSeed;
 
   async function explain() {
     if (!result || explainBlocked) return;
@@ -662,6 +675,17 @@ export function App({
                     <li>{t('errors.example2')}</li>
                     <li>{t('errors.example3')}</li>
                   </ul>
+                  {fail === 'seed_not_found' && failSeed && (
+                    <SeedSearch
+                      key={`${failSeed.artist}|${failSeed.title}`}
+                      api={api}
+                      names={failSeed}
+                      allowed={searchAllowed}
+                      onKnown={(songId) => void fromSong(songId)}
+                      onPick={(videoId) => void checkLink(videoId)}
+                      onError={(err) => setError(errorMessage(err, locale))}
+                    />
+                  )}
                 </div>
               )}
             </section>
@@ -673,13 +697,9 @@ export function App({
                     <h2 id="results-title" tabIndex={-1}>
                       {t('results.title')}
                     </h2>
-                    <span className="based-on">
-                      {t('results.basedOn', {
-                        title: result.seed.title,
-                        artist: result.seed.artist,
-                      })}
-                    </span>
+                    <SeedLabel seed={result.seed} />
                   </div>
+                  <LowInfoNotice seed={result.seed} />
                   {result.unsupported.length > 0 && (
                     <div className="notice notice-warn" role="note">
                       {t('unsupported.title')}{' '}
@@ -742,14 +762,20 @@ export function App({
                       type="button"
                       className="btn-ghost"
                       aria-disabled={explainBlocked}
-                      aria-describedby={aiOff ? 'explain-off' : undefined}
+                      aria-describedby={aiOff || lowInfoSeed ? 'explain-off' : undefined}
                       onClick={() => void explain()}
                     >
                       {explaining ? t('explain.loading') : t('explain.button')}
                     </button>
-                    {aiOff && (
+                    {(aiOff || lowInfoSeed) && (
                       <span id="explain-off" className="source-note">
-                        {t(aiOff === 'saving' ? 'explain.off' : 'explain.noAi')}
+                        {t(
+                          lowInfoSeed
+                            ? 'explain.lowInfo'
+                            : aiOff === 'saving'
+                              ? 'explain.off'
+                              : 'explain.noAi',
+                        )}
                       </span>
                     )}
                     <span className="sr-only" role="status">

@@ -21,4 +21,6 @@ export {
   purgeNightly,
   refreshNightly,
   retryFailedSeedsNightly,
+  rematchNightly,
+  channelCollectNightly,
 } from './jobs/schedules.js';

@@ -49,15 +49,31 @@ export type CreateOutcome =
   | {
       ok: true;
       id: string;
-      seed: { artist: string; title: string };
+      seed: SeedView;
       items: PlayableItem[];
       shortfall: { requested: number; got: number } | null;
       unsupported: ParsedRequest['unsupported'];
       locale: Locale;
     }
-  | { ok: false; reason: ParseFailReason | SeedFailReason };
+  | {
+      ok: false;
+      reason: ParseFailReason | SeedFailReason;
+      /** 곡을 못 찾았을 때 해석한 이름(사용자 자신의 요청). 화면이 "YouTube에서 찾아보기"(T37)에 쓴다 */
+      seed?: { artist: string; title: string };
+    };
+
+/**
+ * 화면에 보이는 기준 곡. 정보가 적은 곡(T38)이면 이름이 비고 영상 제목·채널(YouTube 출처)을 준다.
+ * 영상 제목·채널은 재생목록 문서에 저장하지 않고 돌려줄 때마다 곡 목록의 연결에서 읽는다(30일 규칙)
+ */
+export interface SeedView {
+  artist: string;
+  title: string;
+  lowInfo?: { videoTitle: string; channelTitle: string };
+}
 
 export type PlaylistErrorReason =
+  | 'lowInfoSeed'
   | 'notFound'
   | 'notOwner'
   | 'alreadySaved'
@@ -112,6 +128,27 @@ export async function assertCreateInterval(db: Firestore, uid: string, now: Date
 async function recordCreateAt(db: Firestore, events: EventSink, uid: string, now: Date) {
   try {
     await db.doc(`users/${uid}`).set({ lastCreateAt: Timestamp.fromDate(now) }, { merge: true });
+  } catch (err) {
+    await events.record({
+      type: 'error',
+      attrs: { code: errName(err), where: 'playlists.create_interval' },
+      outcome: 'error',
+      actorUid: uid,
+    });
+  }
+}
+
+/**
+ * 곡을 못 찾아 아무것도 만들지 않은 요청은 10초 간격에서 뺀다(T37: 바로 "YouTube에서 찾아보기"로 골라 만들 수 있게).
+ * 하루 만들기 한도는 이미 썼으므로 되풀이는 그쪽에서 막힌다. 그 사이 다른 요청이 기록을 바꿨으면 두지 않는다
+ */
+async function undoCreateAt(db: Firestore, events: EventSink, uid: string, now: Date) {
+  try {
+    const ref = db.doc(`users/${uid}`);
+    await db.runTransaction(async (tx) => {
+      const last = (await tx.get(ref)).get('lastCreateAt') as Timestamp | undefined;
+      if (last?.toMillis() === now.getTime()) tx.update(ref, { lastCreateAt: FieldValue.delete() });
+    });
   } catch (err) {
     await events.record({
       type: 'error',
@@ -225,6 +262,15 @@ export async function createPlaylist(
     if (rec.reason === 'seed_not_found' && req.seed && parsed.via !== 'pick') {
       const seed = req.seed;
       await softTally(events, () => deps.tally?.failure({ uid, ...seed }));
+      await undoCreateAt(db, events, uid, now);
+      // 현황판 "목록에 없던 요청"(T41): 다시 읽기까지 끝난 최종 실패만 한 번 센다(추천 단계 기록은 시도마다 남음)
+      await events.record({
+        type: 'seed_unlisted',
+        attrs: { path: 'name', result: 'not_found' },
+        outcome: 'rejected',
+        actorUid: uid,
+      });
+      return { ok: false, reason: rec.reason, seed: { artist: seed.artist, title: seed.title } };
     }
     return { ok: false, reason: rec.reason };
   }
@@ -256,8 +302,14 @@ export async function createPlaylist(
   const batch = db.batch();
   batch.create(ref, {
     ownerUid: uid,
-    title: `${rec.seed.title} — ${rec.seed.artist}`,
-    seed: { songId: rec.seed.songId, artist: rec.seed.artist, title: rec.seed.title },
+    // 정보가 적은 기준 곡은 이름이 없다: 제목은 비우고 화면이 대신 쓴다(T38)
+    title: rec.seed.lowInfo ? '' : `${rec.seed.title} — ${rec.seed.artist}`,
+    seed: {
+      songId: rec.seed.songId,
+      artist: rec.seed.artist,
+      title: rec.seed.title,
+      ...(rec.seed.lowInfo ? { lowInfo: true } : {}),
+    },
     items: chosen.map(toItem),
     include: req.include,
     locale: req.locale,
@@ -285,17 +337,24 @@ export async function createPlaylist(
       outcome: 'error',
     });
   }
-  await softTally(events, () =>
-    deps.tally?.success({
-      uid,
-      songId: rec.seed.songId,
-      artistMbid: rec.seed.artistMbid,
-      locale: req.locale,
-    }),
-  );
+  // 정보가 적은 기준 곡은 세지 않는다(밤 미리 만들기는 이름 있는 곡만 다룬다)
+  if (!rec.seed.lowInfo)
+    await softTally(events, () =>
+      deps.tally?.success({
+        uid,
+        songId: rec.seed.songId,
+        artistMbid: rec.seed.artistMbid,
+        locale: req.locale,
+      }),
+    );
   await events.record({
     type: 'playlist_created',
-    attrs: { songs: chosen.length, usedAi, ...(rec.fromCache ? { fromCache: true } : {}) },
+    attrs: {
+      songs: chosen.length,
+      usedAi,
+      ...(rec.fromCache ? { fromCache: true } : {}),
+      ...(rec.seed.lowInfo ? { lowInfoSeed: true as const } : {}),
+    },
     outcome: 'ok',
     actorUid: uid,
   });
@@ -303,7 +362,11 @@ export async function createPlaylist(
   return {
     ok: true,
     id: ref.id,
-    seed: { artist: rec.seed.artist, title: rec.seed.title },
+    seed: {
+      artist: rec.seed.artist,
+      title: rec.seed.title,
+      ...(rec.seed.lowInfo ? { lowInfo: rec.seed.lowInfo } : {}),
+    },
     items: chosen.map((i) => ({ ...toItem(i), videoId: i.videoId, kind: i.kind })),
     shortfall: chosen.length < req.count ? { requested: req.count, got: chosen.length } : null,
     unsupported: req.unsupported,
@@ -348,19 +411,22 @@ interface StoredPlaylist {
   state: 'draft' | 'saved';
   items: PlaylistItem[];
   include: Include;
+  /** 정보가 적은 곡이 기준 곡(T38). 현황판 뺀 곡 비율 비교(T41)에 쓴다 */
+  lowInfoSeed: boolean;
 }
 
 const NO_INCLUDE: Include = { live: false, cover: false, remix: false };
 
 function readPlaylist(snap: FirebaseFirestore.DocumentSnapshot, uid: string): StoredPlaylist {
   if (!snap.exists) throw new PlaylistError('notFound');
-  const d = snap.data() as Partial<StoredPlaylist>;
+  const d = snap.data() as Partial<StoredPlaylist> & { seed?: { lowInfo?: unknown } };
   if (d.ownerUid !== uid) throw new PlaylistError('notOwner');
   return {
     ownerUid: d.ownerUid,
     state: d.state === 'saved' ? 'saved' : 'draft',
     items: Array.isArray(d.items) ? d.items : [],
     include: d.include ?? NO_INCLUDE,
+    lowInfoSeed: d.seed?.lowInfo === true,
   };
 }
 
@@ -411,7 +477,7 @@ export async function updatePlaylist(
       if (items.length <= 1) throw new PlaylistError('lastSong');
       items.splice(input.position, 1);
       tx.update(ref, { items, updatedAt: FieldValue.serverTimestamp() });
-      return { items, include: p.include };
+      return { items, include: p.include, lowInfoSeed: p.lowInfoSeed };
     }
 
     const priv = await tx.get(privRef);
@@ -427,12 +493,15 @@ export async function updatePlaylist(
     items[input.position] = { ...next, swapped: true };
     tx.update(ref, { items, updatedAt: FieldValue.serverTimestamp() });
     tx.update(privRef, { spares });
-    return { items, include: p.include };
+    return { items, include: p.include, lowInfoSeed: p.lowInfoSeed };
   });
 
   await deps.events.record({
     type: input.action === 'remove' ? 'song_removed' : 'song_replaced',
-    attrs: { position: input.position },
+    attrs: {
+      position: input.position,
+      ...(input.action === 'remove' && result.lowInfoSeed ? { lowInfoSeed: true as const } : {}),
+    },
     outcome: 'ok',
     actorUid: uid,
   });
@@ -472,10 +541,63 @@ export async function savePlaylist(
 export interface SharedPlaylist {
   id: string;
   title: string;
-  seed: { artist: string; title: string };
+  seed: SeedView;
   items: PlayableItem[];
   locale: Locale;
   state: 'draft' | 'saved';
+}
+
+/** 저장된 기준 곡을 화면용으로. 정보가 적은 곡이면 지금 연결의 영상 제목·채널(없어졌으면 빈 값) */
+async function seedView(
+  db: Firestore,
+  seed: { songId?: string; artist?: string; title?: string; lowInfo?: boolean } | undefined,
+): Promise<SeedView> {
+  const base = { artist: seed?.artist ?? '', title: seed?.title ?? '' };
+  if (seed?.lowInfo !== true || typeof seed.songId !== 'string') return base;
+  const gone = { ...base, lowInfo: { videoTitle: '', channelTitle: '' } };
+  try {
+    return (await lowInfoSeedNow(db, seed.songId)) ?? gone;
+  } catch {
+    // 기준 곡 표시는 보조 정보: 못 읽어도 재생목록은 연다("지금은 볼 수 없는 영상")
+    return gone;
+  }
+}
+
+/**
+ * 정보가 적은 기준 곡의 지금 모습(공개 열기용, 비공개 이름 문서는 읽지 않음).
+ * - 밤 다시 대조(T39)로 다른 곡에 합쳐졌으면(mergedInto) 그 곡, 보통 곡이 됐으면 그 이름
+ * - 아직 정보가 적은 곡이면 active 연결의 영상 제목·채널. 연결이 없으면 null
+ */
+async function lowInfoSeedNow(db: Firestore, songId: string): Promise<SeedView | null> {
+  let ref = db.doc(`songs/${songId}`);
+  let song = await ref.get();
+  const merged = song.get('mergedInto') as unknown;
+  if (typeof merged === 'string' && merged) {
+    ref = db.doc(`songs/${merged}`);
+    song = await ref.get();
+  }
+  if (!song.exists) return null;
+  const artist = song.get('artist') as unknown;
+  const title = song.get('title') as unknown;
+  if (
+    song.get('lowInfo') !== true &&
+    typeof artist === 'string' &&
+    artist &&
+    typeof title === 'string' &&
+    title
+  )
+    return { artist, title };
+  const links = await ref.collection('links').where('status', '==', 'active').limit(1).get();
+  const link = links.docs[0];
+  if (!link) return null;
+  return {
+    artist: '',
+    title: '',
+    lowInfo: {
+      videoTitle: String(link.get('ytTitle') ?? ''),
+      channelTitle: String(link.get('channelTitle') ?? ''),
+    },
+  };
 }
 
 /**
@@ -493,7 +615,7 @@ export async function getPlaylist(
   const d = snap.data() as
     | (Partial<StoredPlaylist> & {
         title?: string;
-        seed?: { artist?: string; title?: string };
+        seed?: { songId?: string; artist?: string; title?: string; lowInfo?: boolean };
         locale?: Locale;
       })
     | undefined;
@@ -503,7 +625,7 @@ export async function getPlaylist(
   return {
     id,
     title: typeof d.title === 'string' ? d.title : '',
-    seed: { artist: d.seed?.artist ?? '', title: d.seed?.title ?? '' },
+    seed: await seedView(db, d.seed),
     items: await resolveItems(db, items, d.include ?? NO_INCLUDE, now),
     locale: d.locale === 'ko' ? 'ko' : 'en',
     state: d.state === 'saved' ? 'saved' : 'draft',

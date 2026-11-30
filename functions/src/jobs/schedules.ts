@@ -33,6 +33,8 @@ import { runGithubStats } from './githubStats.js';
 import { runMetrics } from './metrics.js';
 import { runPrecompute } from './precompute.js';
 import { runRetryFailedSeeds } from './retryFailedSeeds.js';
+import { runRematch } from './rematch.js';
+import { runChannelCollect } from './channelCollect.js';
 import { nightAiBudget, runPrewarmResults } from './prewarmResults.js';
 import { recommend } from '../core/recommend.js';
 import { firestoreRecommendPorts } from '../core/recommendPorts.js';
@@ -53,7 +55,8 @@ export const INGEST_DEADLINE_MS = (INGEST_TIMEOUT_SECONDS - 60) * 1000;
 
 /**
  * 예약 작업 (SPEC 4.4). 태평양 시간 기준, YouTube 할당 초기화(자정) 뒤에 차례로 돈다:
- *   01:00 재확인(refresh) → 02:00 정리(purge) → 02:45 다시 찾기 → 03:00 수집(ingest, 30분)
+ *   01:00 재확인(refresh) → 02:00 정리(purge) → 02:10 다시 대조(rematch) → 02:17 채널 수집(25분)
+ *   → 02:45 다시 찾기 → 03:00 수집(ingest, 30분)
  *   → 03:35 미리 계산 → 03:45 미리 만들기.
  *   재확인이 먼저 돌아야 확인된 연결이 정리에서 지워지지 않는다.
  *   음악 데이터를 쓰는 작업(다시 찾기·수집·미리 계산·미리 만들기)은 시간이 겹치지 않게 둔다(schedules.test.ts).
@@ -322,6 +325,66 @@ async function ingestJudge(
     return {};
   }
 }
+
+/**
+ * 정보가 적은 곡 다시 대조 (T39, D-065). 02:10, 정리 뒤·채널 수집 앞. 음악 데이터만 쓴다(초당 1회, 인스턴스 1개).
+ */
+export const rematchNightly = onSchedule(
+  {
+    schedule: 'every day 02:10',
+    timeZone: 'America/Los_Angeles',
+    maxInstances: 1,
+    timeoutSeconds: 300,
+    retryCount: 0,
+    secrets: [secrets.ACTOR_HASH_KEY],
+  },
+  async () => {
+    const deadlineMs = Date.now() + 240_000;
+    const db = getFirestore();
+    const events = firestoreEventSink(db, secrets.ACTOR_HASH_KEY.value());
+    const mb = createMusicBrainz({
+      events,
+      budget: firestoreCallBudget(db),
+      contact: MB_CONTACT.value(),
+    });
+    await runRematch({ db, events, deadlineMs, mb });
+  },
+);
+
+/**
+ * 채널 수집 (T39, D-065). 02:17~02:42, 다시 찾기(02:45) 앞. 영상마다 MusicBrainz 검색 1회(초당 1회)라
+ * 하룻밤 상한(채널 50개·채널당 50개)을 다 못 채우면 마감에서 멈추고 다음 밤에 이어 간다.
+ */
+export const channelCollectNightly = onSchedule(
+  {
+    schedule: 'every day 02:17',
+    timeZone: 'America/Los_Angeles',
+    maxInstances: 1,
+    timeoutSeconds: 1500,
+    retryCount: 0,
+    secrets: [secrets.YOUTUBE_API_KEY, secrets.ACTOR_HASH_KEY],
+  },
+  async () => {
+    const deadlineMs = Date.now() + 1_440_000;
+    const db = getFirestore();
+    const events = firestoreEventSink(db, secrets.ACTOR_HASH_KEY.value());
+    await runChannelCollect({
+      db,
+      events,
+      deadlineMs,
+      yt: createYouTubeRead({
+        apiKey: secrets.YOUTUBE_API_KEY.value(),
+        events,
+        budget: firestoreYtBudget(db, 'ingest'),
+      }),
+      mb: createMusicBrainz({
+        events,
+        budget: firestoreCallBudget(db),
+        contact: MB_CONTACT.value(),
+      }),
+    });
+  },
+);
 
 /**
  * 실패한 이름 다시 찾기 (T43, D-056). 02:45, 수집(03:00) 앞: 찾은 아티스트가 그날 밤 대기열에서 옮겨진다.

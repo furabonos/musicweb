@@ -9,7 +9,9 @@ import { z } from 'zod';
  */
 export const SERVICE_COUNTERS = [
   'ytUnits',
-  'ytSearchUser',
+  // 사용자 요청의 검색: 기준 곡 찾기(이름 검색, T37)와 후보 연결 찾기를 따로 센다(D-041, SPEC 6.3)
+  'ytSearchSeed',
+  'ytSearchCandidate',
   'ytSearchJob',
   'aiCostMicroUsd',
   'exports',
@@ -54,7 +56,8 @@ export const DEFAULT_RUNTIME: RuntimeConfig = {
   limits: {
     service: {
       ytUnits: 9_000,
-      ytSearchUser: 80,
+      ytSearchSeed: 50,
+      ytSearchCandidate: 30,
       ytSearchJob: 20,
       aiCostMicroUsd: 3_000_000, // $3. 평소에 닿는 한도가 아니라 폭주 방지용. 넘으면 절약 모드(D-039)
       exports: 5,
@@ -102,10 +105,38 @@ export const savingModeSchema = z.strictObject({
 });
 export type SavingModeDoc = z.infer<typeof savingModeSchema>;
 
+/**
+ * T37 전 이름. 저장된 설정 문서에 남아 있을 수 있어 읽기만 받는다(모르는 필드면 설정 전체를 거부하므로).
+ * 새 이름이 없으면 기준 곡 50 : 후보 30 비율로 나눈다. 관리자 입력(limitsPatchSchema)은 새 이름만 받는다
+ */
+const LEGACY_SEARCH_USER = 'ytSearchUser';
+const docLimitsSchema = z.strictObject({
+  service: partialRecord([...SERVICE_COUNTERS, LEGACY_SEARCH_USER], count).optional(),
+  user: partialRecord(USER_COUNTERS, count).optional(),
+});
+
+/**
+ * 옛 ytSearchUser 한도를 새 두 몫으로 나눈다. 새 이름이 있으면 그 값을 쓰고, 빠진 쪽만 나눈 값으로 채운다
+ * (관리자가 한쪽만 고쳐도 다른 쪽이 기본값으로 바뀌지 않게, 리뷰 반영)
+ */
+export function splitLegacySearch(
+  service: Partial<Record<ServiceCounter | typeof LEGACY_SEARCH_USER, number>> | undefined,
+): Partial<Record<ServiceCounter, number>> | undefined {
+  if (!service) return service;
+  const { [LEGACY_SEARCH_USER]: legacy, ...rest } = service;
+  if (legacy === undefined) return rest;
+  const seed = Math.round((legacy * 5) / 8);
+  return {
+    ...rest,
+    ytSearchSeed: rest.ytSearchSeed ?? seed,
+    ytSearchCandidate: rest.ytSearchCandidate ?? legacy - seed,
+  };
+}
+
 const docSchema = z.strictObject({
   killSwitches: partialRecord(FEATURES, z.boolean()).optional(),
   youtubeOpenLink: z.enum(OPEN_LINK_MODES).optional(),
-  limits: limitsPatchSchema.optional(),
+  limits: docLimitsSchema.optional(),
   savingMode: savingModeSchema.optional(),
   recommendMode: z.enum(RECOMMEND_MODES).optional(),
 });
@@ -127,7 +158,7 @@ export function parseRuntimeConfig(doc: unknown): RuntimeConfig {
     killSwitches?: Partial<Record<Feature, boolean>>;
     youtubeOpenLink?: OpenLinkMode;
     limits?: {
-      service?: Partial<Record<ServiceCounter, number>>;
+      service?: Partial<Record<ServiceCounter | typeof LEGACY_SEARCH_USER, number>>;
       user?: Partial<Record<UserCounter, number>>;
     };
   };
@@ -136,7 +167,7 @@ export function parseRuntimeConfig(doc: unknown): RuntimeConfig {
     killSwitches: { ...DEFAULT_RUNTIME.killSwitches, ...d.killSwitches },
     youtubeOpenLink: d.youtubeOpenLink ?? DEFAULT_RUNTIME.youtubeOpenLink,
     limits: {
-      service: { ...DEFAULT_RUNTIME.limits.service, ...d.limits?.service },
+      service: { ...DEFAULT_RUNTIME.limits.service, ...splitLegacySearch(d.limits?.service) },
       user: { ...DEFAULT_RUNTIME.limits.user, ...d.limits?.user },
     },
   };
@@ -146,9 +177,9 @@ export function parseRuntimeConfig(doc: unknown): RuntimeConfig {
       `limits.service.ytUnits는 YouTube 기본 할당 ${YOUTUBE_DAILY_UNITS}을 넘을 수 없습니다.`,
     );
   }
-  if (s.ytSearchUser + s.ytSearchJob > YOUTUBE_DAILY_SEARCHES) {
+  if (s.ytSearchSeed + s.ytSearchCandidate + s.ytSearchJob > YOUTUBE_DAILY_SEARCHES) {
     throw new RuntimeConfigError(
-      `ytSearchUser + ytSearchJob은 YouTube 검색 한도 ${YOUTUBE_DAILY_SEARCHES}을 넘을 수 없습니다.`,
+      `ytSearchSeed + ytSearchCandidate + ytSearchJob은 YouTube 검색 한도 ${YOUTUBE_DAILY_SEARCHES}을 넘을 수 없습니다.`,
     );
   }
   return cfg;

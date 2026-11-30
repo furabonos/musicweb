@@ -37,6 +37,18 @@ const SECTIONS = [
     title: 'status.section.ai',
     metrics: ['aiFreeRate', 'aiCostPerSet', 'savingModeMinutes'],
   },
+  {
+    key: 'unlisted',
+    title: 'status.section.unlisted',
+    metrics: [
+      'unlistedRequestRate',
+      'unlistedViaLinkRate',
+      'unlistedViaSearchRate',
+      'songsAddedByRequests',
+      'lowInfoRemovedRate',
+      'normalRemovedRate',
+    ],
+  },
 ] as const;
 const GITHUB_METRICS = ['autoIssues', 'approvalRate', 'hoursToFix', 'revertRate', 'ciPassRate'];
 

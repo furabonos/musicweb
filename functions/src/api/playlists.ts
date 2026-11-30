@@ -76,6 +76,20 @@ async function pickedRequest(
   input: { seedSongId: string; count: number; include: ParsedRequest['include']; locale: Locale },
 ): Promise<{ text: string; value: ParsedRequest }> {
   const snap = await db.doc(`songs/${input.seedSongId}`).get();
+  // 주소로 넣은 정보가 적은 곡(T38): 이름 없이 곡 ID로만 추천한다. 저장되는 요청 글에도 이름을 쓰지 않는다
+  if (snap.exists && snap.get('lowInfo') === true) {
+    return {
+      text: 'YouTube link',
+      value: {
+        seed: null,
+        count: input.count,
+        include: input.include,
+        locale: input.locale,
+        unsupported: [],
+        lowInfoSeedId: snap.id,
+      },
+    };
+  }
   if (!isPickable(snap)) {
     throw new HttpsError('not-found', 'song not found', { reason: 'seedSongNotFound' });
   }

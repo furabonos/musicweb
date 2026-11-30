@@ -71,7 +71,10 @@ describe('runMetrics', () => {
     await db.doc('songs/s3/links/v3').set({ status: 'blocked' });
     const yesterday = pacificDay(new Date(NOW.getTime() - 24 * 3600_000));
     await db.doc(`metrics/${yesterday}`).set({ catalog: { playableSongs: { value: 1 } } });
-    await db.doc(`usage/${pacificDay(NOW)}`).set({ ytUnits: 100, ytSearchUser: 3 });
+    // 남은 사용자 검색 = 기준 곡 50 + 후보 30 - (기준 곡 1 + 후보 1 + 옛 이름 1, T37)
+    await db
+      .doc(`usage/${pacificDay(NOW)}`)
+      .set({ ytUnits: 100, ytSearchSeed: 1, ytSearchCandidate: 1, ytSearchUser: 1 });
     await db.doc('metrics/current').set({ eval: { at: at(8), matching: { score: 0.98 } } });
 
     const ev = memoryEvents();
@@ -111,5 +114,44 @@ describe('runMetrics', () => {
     expect(ev.events.at(-1)).toMatchObject({ type: 'job_finished', outcome: 'error' });
     const log = (await db.collection('opsLog').get()).docs.map((d) => d.get('kind'));
     expect(log).toEqual(['job_failed']);
+  });
+
+  it('목록에 없는 곡 지표 (T41): 최종으로 못 찾은 이름·새 곡을 만든 주소·이름 검색·정보가 적은 곡 재생목록을 요청당 한 번 센다', async () => {
+    for (let i = 0; i < 6; i++) await event('playlist_created', { songs: 10, usedAi: true });
+    await event('playlist_created', { songs: 10, usedAi: false, lowInfoSeed: true });
+    await event('playlist_created', { songs: 10, usedAi: true });
+    // 추천 단계의 실패 기록은 다시 읽어 찾은 요청에도 남으므로 세지 않는다. 최종 실패(name)만 센다
+    // 추천 단계 기록 4개(그중 2개는 다시 읽어 결국 찾은 요청), 최종 실패는 2개
+    for (let i = 0; i < 4; i++) await event('request_parse_failed', { reason: 'seed_not_found' });
+    await event('seed_unlisted', { path: 'name', result: 'not_found' });
+    await event('seed_unlisted', { path: 'name', result: 'not_found' });
+    // 주소: 목록에 없던 곡(MusicBrainz·정보가 적은 곡)만. 새 곡 표시가 있는 것만 "새로 추가된 곡"
+    await event('seed_unlisted', { path: 'link', result: 'known' });
+    await event('seed_unlisted', { path: 'link', result: 'catalog' });
+    await event('seed_unlisted', { path: 'link', result: 'musicbrainz', newSong: true });
+    await event('seed_unlisted', { path: 'link', result: 'musicbrainz' }); // 이미 있던 곡
+    await event('seed_unlisted', { path: 'link', result: 'low_info', newSong: true });
+    await event('seed_unlisted', { path: 'link', result: 'not_found' }); // 이름을 고쳐 다시 묻는 중
+    await event('seed_unlisted', { path: 'link', result: 'not_music' });
+    await event('seed_unlisted', { path: 'link', result: 'low_info', newSong: true }, 30); // 창 밖
+    // 이름 검색: 결과 있음·없음만 센다(한도로 막힘·곡 목록에 있음은 아님)
+    for (const result of ['results', 'none', 'quota', 'known'])
+      await event('seed_unlisted', { path: 'search', result });
+    await event('song_removed', { position: 1, lowInfoSeed: true });
+    await event('song_removed', { position: 2, lowInfoSeed: true });
+    await event('song_removed', { position: 3 });
+
+    await runMetrics({ db, events: memoryEvents().sink, now: () => NOW });
+    const u = (await db.doc('metrics/current').get()).get('unlisted') as Record<
+      string,
+      { value: number | null }
+    >;
+    // (못 찾은 이름 2 + 목록에 없던 주소 3) / (만든 재생목록 8 + 못 찾은 이름 2) = 5/10
+    expect(u.unlistedRequestRate?.value).toBe(0.5);
+    expect(u.unlistedViaLinkRate?.value).toBe(0.6); // 3/5
+    expect(u.unlistedViaSearchRate?.value).toBe(0.4); // 2/5
+    expect(u.songsAddedByRequests?.value).toBe(2);
+    expect(u.lowInfoRemovedRate?.value).toBe(0.2); // 2/10
+    expect(u.normalRemovedRate?.value).toBe(0.014); // 1/70
   });
 });

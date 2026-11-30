@@ -76,6 +76,8 @@ export const JOBS = [
   'precompute',
   'retryFailedSeeds',
   'prewarmResults',
+  'rematch',
+  'channelCollect',
 ] as const;
 
 /** 이벤트 종류 → attrs 스키마. 새 종류는 여기에 추가한다(스키마 없는 종류는 기록되지 않음). */
@@ -108,6 +110,8 @@ export const EVENT_SCHEMAS = {
     songs: count,
     usedAi: z.boolean().optional(),
     fromCache: z.boolean().optional(),
+    // 정보가 적은 곡을 기준 곡으로 만들었다(T41: 뺀 곡 비율 비교). 보통 곡이면 없음
+    lowInfoSeed: z.literal(true).optional(),
   }),
   song_linked: z.strictObject({
     kind: z.enum(['official_audio', 'mv', 'live', 'cover', 'remix', 'other']),
@@ -117,10 +121,25 @@ export const EVENT_SCHEMAS = {
   }),
   // 목록에 없는 곡을 기준 곡으로 넣으려 했다(T36, D-041). 경로와 결과만(영상 ID·이름 없음)
   seed_unlisted: z.strictObject({
-    path: z.enum(['link']),
-    result: z.enum(['known', 'not_music', 'catalog', 'musicbrainz', 'low_info', 'not_found']),
+    // link: 주소로 넣기(T36), search: 이름으로 YouTube 검색(T37). 검색은 결과 수 없이 결과 종류만
+    // name: 이름 요청이 끝내 곡을 못 찾음(만들기의 최종 실패, 다시 읽기 뒤, T41)
+    path: z.enum(['link', 'search', 'name']),
+    result: z.enum([
+      'known',
+      'not_music',
+      'catalog',
+      'musicbrainz',
+      'low_info',
+      'not_found',
+      'results',
+      'none',
+      'quota',
+    ]),
+    // 주소로 넣기가 곡 목록에 새 곡을 만들었다(현황판 "요청으로 새로 추가된 곡", T41)
+    newSong: z.literal(true).optional(),
   }),
-  song_removed: z.strictObject({ position: count }),
+  // lowInfoSeed: 정보가 적은 곡을 기준 곡으로 만든 재생목록에서 뺐다(T41)
+  song_removed: z.strictObject({ position: count, lowInfoSeed: z.literal(true).optional() }),
   song_replaced: z.strictObject({ position: count }),
   external_call: z.strictObject({
     target: z.enum(EXTERNAL_TARGETS),

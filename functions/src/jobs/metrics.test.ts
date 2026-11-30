@@ -4,6 +4,7 @@ import {
   catalogMetrics,
   savingModeMinutes,
   serviceMetrics,
+  unlistedMetrics,
   type EventCounts,
 } from './metrics.js';
 
@@ -19,6 +20,13 @@ const counts: EventCounts = {
   createdWithAi: 3,
   createdWithoutAi: 9,
   aiCostMicroUsd: 25_000,
+  setsMade: 50,
+  seedNotFound: 6,
+  linkUnlisted: 4,
+  searchesUsed: 3,
+  lowInfoShown: 40,
+  lowInfoRemoved: 6,
+  songsFromRequests: 2,
 };
 
 describe('serviceMetrics', () => {
@@ -222,5 +230,42 @@ describe('savingModeMinutes', () => {
         to,
       ),
     ).toBe(270); // 09:00Z → 13:30Z
+  });
+});
+
+describe('unlistedMetrics — 목록에 없는 곡 (T41, SPEC 4.10)', () => {
+  const m = unlistedMetrics(counts);
+
+  it('네 지표가 손 계산과 같다', () => {
+    // 목록에 없던 요청 = (끝내 못 찾은 이름 6 + 목록에 없던 주소 4) / (만든 재생목록 50 + 못 찾은 이름 6) = 10/56
+    expect(m.unlistedRequestRate.value).toBe(0.179);
+    // 그중 주소 4/10, 검색 3/10
+    expect(m.unlistedViaLinkRate.value).toBe(0.4);
+    expect(m.unlistedViaSearchRate.value).toBe(0.3);
+    expect(m.songsAddedByRequests).toMatchObject({ value: 2, unit: 'count' });
+    // 뺀 곡 비율: 정보가 적은 곡 6/40, 나머지 (12-6)/(400-40) = 6/360
+    expect(m.lowInfoRemovedRate.value).toBe(0.15);
+    expect(m.normalRemovedRate.value).toBe(0.017);
+    for (const metric of Object.values(m)) expect(metric.method.length).toBeGreaterThan(20);
+  });
+
+  it('분모가 0이면 null(0%로 꾸미지 않음), 새 곡 수는 0', () => {
+    const zero = unlistedMetrics({
+      setsMade: 0,
+      seedNotFound: 0,
+      linkUnlisted: 0,
+      searchesUsed: 0,
+      removed: 0,
+      songsShown: 0,
+      lowInfoShown: 0,
+      lowInfoRemoved: 0,
+      songsFromRequests: 0,
+    });
+    expect(zero.unlistedRequestRate.value).toBeNull();
+    expect(zero.unlistedViaLinkRate.value).toBeNull();
+    expect(zero.unlistedViaSearchRate.value).toBeNull();
+    expect(zero.lowInfoRemovedRate.value).toBeNull();
+    expect(zero.normalRemovedRate.value).toBeNull();
+    expect(zero.songsAddedByRequests.value).toBe(0);
   });
 });

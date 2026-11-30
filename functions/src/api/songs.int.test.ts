@@ -197,6 +197,19 @@ describe('YouTube 주소로 기준 곡 (T36, SPEC 4.4, D-041)', () => {
       songId: FAKE_FOUND_MBID,
       lowInfo: false,
     });
+    // 현황판 "요청으로 새로 추가된 곡"(T41): 새로 만들었을 때만 표시
+    const seeded = async () =>
+      (await db.collection('events').where('type', '==', 'seed_unlisted').get()).docs
+        .map((d) => d.get('attrs') as Record<string, unknown>)
+        .filter((a) => a.result === 'musicbrainz');
+    expect(await seeded()).toEqual([{ path: 'link', result: 'musicbrainz', newSong: true }]);
+    // MusicBrainz로 찾은 곡이 이미 곡 목록에 있으면(이름 키로는 안 잡히는 경우) 새 곡이 아니다
+    await db.doc(`songs/${FAKE_FOUND_MBID}`).update({ key: 'other|key' });
+    await db.doc(`songs/${FAKE_FOUND_MBID}/links/fakeMusic03`).delete();
+    await db.doc('linkChecks/fakeMusic03').delete();
+    expect((await check('fakeMusic03', token)).result).toMatchObject({ status: 'confirm' });
+    await add('fakeMusic03', 'Real Artist', 'Real Song', token);
+    expect(await seeded()).toContainEqual({ path: 'link', result: 'musicbrainz' });
   });
 
   it('못 찾으면 정보가 적은 곡: 공개 곡 문서에는 이름이 없고 확인 이름은 비공개 문서에만', async () => {
@@ -212,7 +225,7 @@ describe('YouTube 주소로 기준 곡 (T36, SPEC 4.4, D-041)', () => {
       artist: 'Nobody Known',
       title: 'Mystery Song',
     });
-    // 정보가 적은 곡은 곡 고르기로 만들 수 없다(추천은 T38)
+    // 정보가 적은 곡도 기준 곡으로 만든다(T38). 이 채널·확인 이름에는 곡 목록의 이웃이 없어 0곡이고 모자람 안내
     const made = await callFunction(
       'playlists-create',
       {
@@ -223,7 +236,13 @@ describe('YouTube 주소로 기준 곡 (T36, SPEC 4.4, D-041)', () => {
       },
       token,
     );
-    expect(made.error?.details?.reason).toBe('seedSongNotFound');
+    expect(made.error).toBeUndefined();
+    expect(made.result).toMatchObject({
+      ok: true,
+      items: [],
+      shortfall: { requested: 5, got: 0 },
+      seed: { artist: '', title: '', lowInfo: { channelTitle: 'Nobody Known' } },
+    });
   });
 
   it('영상 설명·태그는 확인 기록·곡·연결·비공개 이름 어디에도 없다, 이벤트는 경로·결과만', async () => {
@@ -301,5 +320,97 @@ describe('YouTube 주소로 기준 곡 (T36, SPEC 4.4, D-041)', () => {
     expect((await add('fakeMusic01', 'x'.repeat(201), 'Doja', token)).error?.status).toBe(
       'INVALID_ARGUMENT',
     );
+  });
+});
+
+describe('이름으로 YouTube 검색해 기준 곡 고르기 (T37, SPEC 4.4)', () => {
+  beforeEach(async () => {
+    await clearAuth();
+  });
+  const search = (artist: string, title: string, token?: string) =>
+    callFunction('songs-searchSeed', { artist, title }, token);
+  const usage = async (uid: string, field: string) => {
+    const days = await db.collection(`users/${uid}/usage`).get();
+    return days.docs.reduce((n, d) => n + Number(d.get(field) ?? 0), 0);
+  };
+  const serviceUsed = async (field: string) => {
+    const days = await db.collection('usage').get();
+    return days.docs.reduce((n, d) => n + Number(d.get(field) ?? 0), 0);
+  };
+
+  it('로그인·동의가 필요하고, 곡 목록에 있으면 검색 0회로 그 곡', async () => {
+    expect((await search('Central Cee', 'Doja')).error?.status).toBe('UNAUTHENTICATED');
+    const { token, uid } = await googleSignIn('s1@example.com');
+    expect((await search('Central Cee', 'Doja', token)).result).toEqual({
+      status: 'known',
+      songId: DEMO_SEED.mbid,
+    });
+    expect(await usage(uid, 'searches')).toBe(0);
+    expect(await serviceUsed('ytSearchSeed')).toBe(0);
+  });
+
+  it('검색 1회(기준 곡 몫·사용자 검색 한도)로 틀 수 있는 상위 5개, 고르면 주소 한도를 쓰지 않고 확인 창', async () => {
+    const { token, uid } = await googleSignIn('s2@example.com');
+    const r = await search('Unlisted Singer', 'Hidden Track', token);
+    expect(r.error).toBeUndefined();
+    const out = r.result as { status: string; items: { videoId: string }[] };
+    expect(out.status).toBe('results');
+    expect(out.items.map((i) => i.videoId)).toEqual([
+      'fakeSrch001',
+      'fakeSrch002',
+      'fakeSrch003',
+      'fakeSrch004',
+      'fakeSrch005',
+    ]);
+    expect(await usage(uid, 'searches')).toBe(1);
+    expect(await serviceUsed('ytSearchSeed')).toBe(1);
+    expect(await serviceUsed('ytSearchCandidate')).toBe(0);
+    const check = await callFunction('songs-checkLink', { videoId: 'fakeSrch001' }, token);
+    expect(check.result).toMatchObject({ status: 'confirm', videoId: 'fakeSrch001' });
+    expect(await usage(uid, 'links')).toBe(0);
+    const events = await db.collection('events').where('type', '==', 'seed_unlisted').get();
+    expect(events.docs.map((d) => d.get('attrs'))).toContainEqual({
+      path: 'search',
+      result: 'results',
+    });
+    expect(JSON.stringify(events.docs.map((d) => d.data()))).not.toMatch(/Unlisted|Hidden/);
+  });
+
+  it('기준 곡 몫이 0이면 주소를 붙여 넣으라는 결과(사용자 한도도 쓰지 않음), 후보 몫은 그대로', async () => {
+    await db.doc('config/runtime').set({ limits: { service: { ytSearchSeed: 0 } } });
+    const { token, uid } = await googleSignIn('s3@example.com');
+    expect((await search('Unlisted Singer', 'Hidden Track', token)).result).toEqual({
+      status: 'paste_link',
+    });
+    expect(await usage(uid, 'searches')).toBe(0);
+    await db
+      .doc('config/runtime')
+      .set({ limits: { service: { ytSearchSeed: 50 }, user: { searches: 0 } } });
+    expect((await search('Unlisted Singer', 'Hidden Track', token)).result).toEqual({
+      status: 'paste_link',
+    });
+  });
+
+  it('만들기가 곡을 못 찾으면 해석한 이름을 함께 돌려주고, 10초 간격에서 빠진다(바로 검색해 고른 곡으로 만들 수 있게)', async () => {
+    const { token, uid } = await googleSignIn('s4@example.com');
+    const r = await callFunction(
+      'playlists-create',
+      { text: '10 songs like Hidden Track by Unlisted Singer', locale: 'en' },
+      token,
+    );
+    expect(r.result).toEqual({
+      ok: false,
+      reason: 'seed_not_found',
+      seed: { artist: 'Unlisted Singer', title: 'Hidden Track' },
+    });
+    expect((await db.doc(`users/${uid}`).get()).get('lastCreateAt')).toBeUndefined();
+    const again = await callFunction(
+      'playlists-create',
+      { text: '10 songs like Doja by Central Cee', locale: 'en' },
+      token,
+    );
+    expect((again.result as { ok: boolean }).ok).toBe(true);
+    // 만든 요청은 간격 기록이 남는다
+    expect((await db.doc(`users/${uid}`).get()).get('lastCreateAt')).toBeDefined();
   });
 });

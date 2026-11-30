@@ -62,18 +62,18 @@ describe('reserve: 사용자별 한도', () => {
   it('거부된 요청은 카운터를 올리지 않는다 (서비스·사용자 모두)', async () => {
     await setLimits({ user: { searches: 1 } });
     await reserve(db, {
-      service: { ytSearchUser: 1 },
+      service: { ytSearchSeed: 1 },
       user: { uid: 'alice', counters: { searches: 1 } },
       now,
     });
     await expect(
       reserve(db, {
-        service: { ytSearchUser: 1 },
+        service: { ytSearchSeed: 1 },
         user: { uid: 'alice', counters: { searches: 1 } },
         now,
       }),
     ).rejects.toBeInstanceOf(BudgetExceededError);
-    expect(await used(`usage/${day}`, 'ytSearchUser')).toBe(1);
+    expect(await used(`usage/${day}`, 'ytSearchSeed')).toBe(1);
     expect(await used(`users/alice/usage/${day}`, 'searches')).toBe(1);
   });
 
@@ -141,18 +141,36 @@ describe('reserve: 서비스 전체 상한', () => {
     expect(await used(`usage/${day}`, 'ytUnits')).toBe(10);
   });
 
+  it('기준 곡 몫이 다 차도 후보 몫은 남고, 반대도 같다 (T37, SPEC 6.3)', async () => {
+    await setLimits({ service: { ytSearchSeed: 1, ytSearchCandidate: 1 } });
+    await reserve(db, { service: { ytSearchSeed: 1 }, now });
+    await expect(reserve(db, { service: { ytSearchSeed: 1 }, now })).rejects.toMatchObject({
+      counter: 'ytSearchSeed',
+    });
+    await expect(reserve(db, { service: { ytSearchCandidate: 1 }, now })).resolves.toBeDefined();
+    await expect(reserve(db, { service: { ytSearchCandidate: 1 }, now })).rejects.toMatchObject({
+      counter: 'ytSearchCandidate',
+    });
+    const next = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    await reserve(db, { service: { ytSearchCandidate: 1 }, now: next });
+    await expect(
+      reserve(db, { service: { ytSearchCandidate: 1 }, now: next }),
+    ).rejects.toBeInstanceOf(BudgetExceededError);
+    await expect(reserve(db, { service: { ytSearchSeed: 1 }, now: next })).resolves.toBeDefined();
+  });
+
   it('검색 카운터는 단위 카운터와 따로 센다', async () => {
-    await setLimits({ service: { ytUnits: 9000, ytSearchUser: 2, ytSearchJob: 1 } });
-    await reserve(db, { service: { ytSearchUser: 1, ytUnits: 0 }, now });
-    await reserve(db, { service: { ytSearchUser: 1 }, now });
-    await expect(reserve(db, { service: { ytSearchUser: 1 }, now })).rejects.toMatchObject({
-      counter: 'ytSearchUser',
+    await setLimits({ service: { ytUnits: 9000, ytSearchSeed: 2, ytSearchJob: 1 } });
+    await reserve(db, { service: { ytSearchSeed: 1, ytUnits: 0 }, now });
+    await reserve(db, { service: { ytSearchSeed: 1 }, now });
+    await expect(reserve(db, { service: { ytSearchSeed: 1 }, now })).rejects.toMatchObject({
+      counter: 'ytSearchSeed',
     });
     // 사용자 검색이 다 떨어져도 야간 작업 검색과 일반 단위는 남아 있다
     await expect(reserve(db, { service: { ytSearchJob: 1 }, now })).resolves.toBeDefined();
     await expect(reserve(db, { service: { ytUnits: 50 }, now })).resolves.toBeDefined();
     expect(await used(`usage/${day}`, 'ytUnits')).toBe(50);
-    expect(await used(`usage/${day}`, 'ytSearchUser')).toBe(2);
+    expect(await used(`usage/${day}`, 'ytSearchSeed')).toBe(2);
     expect(await used(`usage/${day}`, 'ytSearchJob')).toBe(1);
   });
 

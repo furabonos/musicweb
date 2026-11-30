@@ -65,7 +65,7 @@ export interface RecommendPorts {
     videos(ids: string[]): Promise<VideoDetail[]>;
     search(
       query: string,
-      who: { kind: 'user'; uid: string },
+      who: { kind: 'candidate'; uid: string },
       maxResults?: number,
     ): Promise<string[]>;
   };
@@ -83,6 +83,15 @@ export interface RecommendPorts {
   ): Promise<boolean>;
   /** 같이 담긴 곡(T40, SPEC 4.3a): 3개 이상 재생목록에 함께 담긴 곡과 가중치(상한 있음). 없으면 건너뜀 */
   cooccur?(songId: string): Promise<{ songId: string; weight: number }[]>;
+  /**
+   * 정보가 적은 기준 곡(T38): 연결된 영상의 채널·제목(YouTube 출처)과 사용자가 확인한 아티스트 이름(다시 찾기에만).
+   * 곡이 아니거나 재생할 연결이 없으면 null
+   */
+  lowInfoSeed?(songId: string): Promise<LowInfoSeed | null>;
+  /** 이 채널에 active로 연결된 곡 ID(곡 목록에 있는 것, T38) */
+  channelSongs?(channelId: string, limit: number): Promise<string[]>;
+  /** 이름 비교 키가 같은 아티스트의 곡 목록 곡(T38: 확인한 아티스트 이름으로 음악 데이터를 찾는다) */
+  artistSongs?(artistName: string, limit: number): Promise<SongDoc[]>;
   llm: Llm;
   events: EventSink;
   now?: () => Date;
@@ -130,10 +139,26 @@ export interface RecommendItem {
   reason: string | null;
 }
 
+export interface LowInfoSeed {
+  channelId: string;
+  /** 화면에 YouTube 출처와 함께 보여 줄 영상 제목·채널(30일 규칙 대상이라 재생목록 문서에는 저장하지 않는다) */
+  videoTitle: string;
+  channelTitle: string;
+  /** 사용자가 확인한 아티스트 이름. 후보를 찾는 데만 쓰고 결과·이유 문장에 넣지 않는다 */
+  labelArtist: string | null;
+}
+
 export type RecommendResult =
   | {
       ok: true;
-      seed: { songId: string; artistMbid: string | null; artist: string; title: string };
+      seed: {
+        songId: string;
+        artistMbid: string | null;
+        artist: string;
+        title: string;
+        /** 정보가 적은 기준 곡(T38): 이름이 비고, 화면은 영상 제목·채널을 보여 준다 */
+        lowInfo?: { videoTitle: string; channelTitle: string };
+      };
       items: RecommendItem[];
       /** 요청 수보다 적을 때만. 이유 코드는 화면이 언어에 맞게 풀어 쓴다. */
       shortfall: { requested: number; got: number; reason: 'not_enough_playable' } | null;
@@ -146,7 +171,7 @@ export type RecommendResult =
     }
   | { ok: false; reason: SeedFailReason };
 
-type Source = 'listenbrainz' | 'similar_artist' | 'lastfm' | 'cooccur' | 'ai';
+type Source = 'listenbrainz' | 'similar_artist' | 'lastfm' | 'cooccur' | 'channel' | 'ai';
 interface Candidate {
   key: string;
   mbid: string | null;
@@ -168,6 +193,7 @@ const WEIGHT: Record<Source, number> = {
   similar_artist: 1.5,
   lastfm: 1,
   cooccur: 1.5,
+  channel: 2,
   ai: 1,
 };
 
@@ -188,6 +214,8 @@ export async function recommend(
     search?: boolean;
   } = {},
 ): Promise<RecommendResult> {
+  // 정보가 적은 기준 곡(T38): AI·외부 호출 없이 곡 목록 안에서만 고른다
+  if (req.lowInfoSeedId) return recommendLowInfo(ports, req, req.lowInfoSeedId, user, opts.spares);
   const now = (ports.now ?? (() => new Date()))();
   const L = RECOMMEND_LIMITS;
   const include: Include = req.include;
@@ -219,30 +247,10 @@ export async function recommend(
 
   // 2. 후보 모으기
   const cands = new Map<string, Candidate>();
-  const add = (
-    src: Source,
-    list: { artist: string; title: string; mbid?: string | null }[],
-    weight = WEIGHT[src],
-  ) => {
-    list.forEach((s, i) => {
-      const key = songKey(s.artist, s.title);
-      if (!s.artist.trim() || !s.title.trim()) return;
-      if (key === seed.key || (s.mbid && (s.mbid === seed.songId || s.mbid === seed.lbMbid)))
-        return;
-      const c = cands.get(key) ?? {
-        key,
-        mbid: null,
-        artist: s.artist,
-        title: s.title,
-        sources: new Set<Source>(),
-        score: 0,
-      };
-      c.mbid ??= s.mbid ?? null;
-      if (!c.sources.has(src)) c.score += weight * (1 - i / Math.max(list.length, 1));
-      c.sources.add(src);
-      cands.set(key, c);
-    });
-  };
+  const add = candidateAdder(
+    cands,
+    (key, mbid) => key === seed.key || (!!mbid && (mbid === seed.songId || mbid === seed.lbMbid)),
+  );
   add(
     'listenbrainz',
     await soft(ports, () => ports.music.similarRecordings(seed.lbMbid, L.similarRecordings), []),
@@ -378,6 +386,238 @@ export async function recommend(
         ? { requested: req.count, got: items.length, reason: 'not_enough_playable' }
         : null,
   };
+}
+
+/** 후보 더하기: 같은 곡(이름 키)은 하나로 모으고 출처마다 순위 점수를 더한다. 이름이 빈 곡(정보가 적은 곡)은 넣지 않는다 */
+function candidateAdder(
+  cands: Map<string, Candidate>,
+  isSeed: (key: string, mbid: string | null | undefined) => boolean,
+) {
+  return (
+    src: Source,
+    list: { artist: string; title: string; mbid?: string | null }[],
+    weight = WEIGHT[src],
+  ) => {
+    list.forEach((s, i) => {
+      const key = songKey(s.artist, s.title);
+      if (!s.artist.trim() || !s.title.trim()) return;
+      if (isSeed(key, s.mbid)) return;
+      const c = cands.get(key) ?? {
+        key,
+        mbid: null,
+        artist: s.artist,
+        title: s.title,
+        sources: new Set<Source>(),
+        score: 0,
+      };
+      c.mbid ??= s.mbid ?? null;
+      if (!c.sources.has(src)) c.score += weight * (1 - i / Math.max(list.length, 1));
+      c.sources.add(src);
+      cands.set(key, c);
+    });
+  };
+}
+
+export const LOW_INFO_LIMITS = {
+  /** 같은 채널에서 볼 곡 수 */
+  channelSongs: 30,
+  /** 확인한 아티스트 이름으로 볼 곡 목록 곡 수 */
+  artistSongs: 20,
+};
+
+/** 보조 읽기(Firestore): 실패하면 그 출처만 건너뛰고 오류를 남긴다 */
+async function optionalRead<T>(
+  ports: RecommendPorts,
+  where: string,
+  fn: () => Promise<T>,
+  fallback: T,
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof BudgetExceededError || err instanceof KillSwitchError) throw err;
+    await ports.events.record({
+      type: 'error',
+      attrs: { code: errName(err), where },
+      outcome: 'error',
+    });
+    return fallback;
+  }
+}
+
+/**
+ * 정보가 적은 기준 곡으로 추천 (SPEC 4.4 "정보가 적은 곡의 후보", T38).
+ * 후보: 같은 채널의 곡 + 확인한 아티스트 이름으로 찾은 곡 목록 아티스트와 숫자 묶음이 가까운 곡 + 같이 담긴 곡.
+ * AI·외부 음악 데이터·YouTube를 부르지 않는다(곡 목록 안에서만). 재생할 연결이 있는 곡만 점수 순으로 고른다.
+ * 이유 문장에는 사용자가 확인한 이름을 넣지 않는다(SPEC 3.1).
+ */
+async function recommendLowInfo(
+  ports: RecommendPorts,
+  req: ParsedRequest,
+  songId: string,
+  user: { uid: string },
+  spares = 0,
+): Promise<RecommendResult> {
+  const now = (ports.now ?? (() => new Date()))();
+  const L = RECOMMEND_LIMITS;
+  const seedOf = ports.lowInfoSeed;
+  const info = seedOf
+    ? await optionalRead(ports, 'recommend.low_info_seed', () => seedOf(songId), null)
+    : null;
+  await step(ports, 'seed', info ? 1 : 0, 0, 0, user.uid);
+  if (!info) {
+    await ports.events.record({
+      type: 'request_parse_failed',
+      attrs: { reason: 'seed_not_found' },
+      outcome: 'rejected',
+      actorUid: user.uid,
+    });
+    return { ok: false, reason: 'seed_not_found' };
+  }
+
+  const cands = new Map<string, Candidate>();
+  const add = candidateAdder(cands, (_key, mbid) => mbid === songId);
+  // 1. 같은 채널의 곡
+  const channelOf = ports.channelSongs;
+  if (channelOf) {
+    const ids = await optionalRead(
+      ports,
+      'recommend.channel',
+      () => channelOf(info.channelId, LOW_INFO_LIMITS.channelSongs),
+      [],
+    );
+    const docs = await ports.songs.byIds(ids);
+    add(
+      'channel',
+      ids.flatMap((id) => docs.get(id) ?? []),
+    );
+  }
+  // 2. 확인한 아티스트 이름이 곡 목록에 있으면: 그 아티스트의 곡 + 비슷한 아티스트 중 숫자 묶음이 가까운 곡
+  let pre: Precomputed | null = null;
+  const artistOf = ports.artistSongs;
+  if (info.labelArtist && artistOf) {
+    const label = info.labelArtist;
+    const own = await optionalRead(
+      ports,
+      'recommend.artist_songs',
+      () => artistOf(label, LOW_INFO_LIMITS.artistSongs),
+      [],
+    );
+    pre = await artistPrecomputed(ports, own);
+    if (pre?.similar.length) add('similar_artist', await closestSongs(ports, pre, L));
+    add('similar_artist', own, WEIGHT.similar_artist / 2);
+  }
+  // 3. 같이 담긴 곡
+  const cooccurOf = ports.cooccur;
+  if (cooccurOf) {
+    const pairs = await optionalRead(ports, 'recommend.cooccur', () => cooccurOf(songId), []);
+    const docs = await ports.songs.byIds(pairs.map((p) => p.songId));
+    add(
+      'cooccur',
+      pairs.flatMap((p) => docs.get(p.songId) ?? []),
+    );
+  }
+  await step(ports, 'candidates', cands.size, 0, 0, user.uid);
+
+  // 곡 목록에서 재생할 연결이 있는 곡만(조회·검색 없음)
+  const all = [...cands.values()].sort((a, b) => b.score - a.score);
+  const byId = await ports.songs.byIds(all.flatMap((c) => (c.mbid ? [c.mbid] : [])));
+  const links = await ports.links([...byId.keys()]);
+  const playable: { c: Candidate; song: SongDoc; link: PlayableLink }[] = [];
+  for (const c of all) {
+    const song = c.mbid ? byId.get(c.mbid) : undefined;
+    if (!song) continue;
+    const link = pickLink(song.mbid, links.get(song.mbid) ?? [], now, req.include);
+    if (link) playable.push({ c, song, link });
+  }
+  await step(ports, 'catalog_filter', all.length, all.length - playable.length, 0, user.uid);
+
+  const tagInfo = pre
+    ? await enrichScores(ports, pre, playable.slice(0, L.maxPickPool), L)
+    : new Map<string, TagInfo>();
+  const pool = playable.sort((a, b) => b.c.score - a.c.score).slice(0, L.maxPickPool);
+  // 확인한 아티스트 이름은 "기준 곡 아티스트 곡은 몇 곡까지만" 상한에만 쓴다(이유 문장·결과에는 쓰지 않음)
+  const seed: Seed = {
+    songId,
+    lbMbid: songId,
+    artistMbid: null,
+    artist: info.labelArtist ?? '',
+    title: '',
+    key: '',
+  };
+  const items = await rulePick(ports, seed, req, req.count + spares, pool, user.uid, tagInfo, true);
+  return {
+    ok: true,
+    seed: {
+      songId,
+      artistMbid: null,
+      artist: '',
+      title: '',
+      lowInfo: { videoTitle: info.videoTitle, channelTitle: info.channelTitle },
+    },
+    items,
+    pickedBy: 'rule',
+    usedAi: false,
+    shortfall:
+      items.length < req.count
+        ? { requested: req.count, got: items.length, reason: 'not_enough_playable' }
+        : null,
+  };
+}
+
+/**
+ * 확인한 아티스트의 곡 목록 곡으로 미리 계산한 값을 만든다: 가장 많이 나온 아티스트 MBID의 비슷한 아티스트,
+ * 기준 숫자 묶음은 그 아티스트 곡들의 평균(곡 하나의 태그가 없으니 아티스트 전체로 대신한다)
+ */
+async function artistPrecomputed(
+  ports: RecommendPorts,
+  own: SongDoc[],
+): Promise<Precomputed | null> {
+  const counts = new Map<string, number>();
+  for (const s of own)
+    if (s.artistMbid) counts.set(s.artistMbid, (counts.get(s.artistMbid) ?? 0) + 1);
+  const artistMbid = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const precomputed = ports.precomputed;
+  if (!artistMbid || !precomputed) return null;
+  return optionalRead(
+    ports,
+    'recommend.precomputed',
+    async () => {
+      const raw = (await precomputed.similar(artistMbid)) ?? [];
+      const top = Math.max(1, ...raw.map((a) => a.score));
+      const similar = raw
+        .map((a) => ({ artistMbid: a.artistMbid, score: a.score / top }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, RECOMMEND_LIMITS.precomputedArtists);
+      const vectors = await precomputed.vectors([artistMbid, ...similar.map((a) => a.artistMbid)]);
+      return {
+        similar,
+        seedVec: averageVector(vectors.get(artistMbid) ?? []),
+        seedArtist: artistMbid,
+        vectors,
+      };
+    },
+    null,
+  );
+}
+
+/**
+ * 저장된 곡 숫자 묶음들의 평균을 길이 1로 맞춘 것(가까움이 내적이라 크기를 맞춰야 곡 하나와 같은 눈금). 연대는 가장 많은 것.
+ * 곡이 없거나 태그가 하나도 없으면 null
+ */
+export function averageVector(songs: StoredSongVector[]): SongVector | null {
+  const vecs = songs.map((s) => fromSparse(s.w, VOCAB_VERSION, s.decade));
+  const first = vecs[0];
+  if (!first) return null;
+  const sum = first.tags.map((_, i) => vecs.reduce((acc, v) => acc + (v.tags[i] ?? 0), 0));
+  const norm = Math.sqrt(sum.reduce((acc, x) => acc + x * x, 0));
+  if (!norm) return null;
+  const tags = sum.map((x) => Math.round((x / norm) * 10_000) / 10_000);
+  const decades = new Map<number, number>();
+  for (const v of vecs)
+    if (v.decade !== null) decades.set(v.decade, (decades.get(v.decade) ?? 0) + 1);
+  const decade = [...decades.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  return { ...first, tags, decade };
 }
 
 interface Seed {
@@ -596,7 +836,7 @@ async function lookup(
         try {
           results = await ports.yt.search(
             `${song.artist} ${song.title}`,
-            { kind: 'user', uid: user.uid },
+            { kind: 'candidate', uid: user.uid },
             5,
           );
         } catch (err) {
@@ -841,6 +1081,20 @@ export function ruleReason(
   return `People who play ${seed.title} also play this.`;
 }
 
+/**
+ * 정보가 적은 기준 곡의 출처 문장(T38, SPEC 4.4). 사용자가 확인한 이름이 화면에 나가지 않게 이름 없이 쓴다
+ */
+export function lowInfoReason(source: Source, locale: 'en' | 'ko') {
+  if (locale === 'ko') {
+    if (source === 'channel') return '같은 채널에 올라온 곡이에요.';
+    if (source === 'cooccur') return '이 영상과 재생목록에 같이 담긴 곡이에요.';
+    return '장르·분위기 정보가 가까운 곡이에요.';
+  }
+  if (source === 'channel') return 'Uploaded on the same channel.';
+  if (source === 'cooccur') return 'Often saved in sets with this video.';
+  return 'Close in genre and mood info.';
+}
+
 /** 후보의 대표 출처: 가중치가 가장 큰 것 */
 const mainSource = (c: Candidate): Source =>
   [...c.sources].sort((a, b) => WEIGHT[b] - WEIGHT[a])[0] ?? 'listenbrainz';
@@ -856,6 +1110,8 @@ async function rulePick(
   pool: { c: Candidate; song: SongDoc; link: PlayableLink }[],
   uid: string,
   tagInfo: Map<string, TagInfo> = new Map(),
+  /** 정보가 적은 기준 곡(T38): 이유 문장에 기준 곡 이름을 쓰지 않는다 */
+  lowInfo = false,
 ): Promise<RecommendItem[]> {
   // 보이는 목록(요청 곡 수)에는 기준 곡 아티스트의 다른 곡을 몇 곡까지만(리뷰 지적). 예비 곡에는 상한 없음
   const seedArtist = compareKey(seed.artist);
@@ -893,7 +1149,9 @@ async function rulePick(
       // 겹치는 태그로 조립한 문장, 없으면 출처 문장 (D-047)
       reason:
         tagReasonFor(tagInfo.get(p.song.mbid), req.locale) ??
-        ruleReason(mainSource(p.c), seed, req.locale),
+        (lowInfo
+          ? lowInfoReason(mainSource(p.c), req.locale)
+          : ruleReason(mainSource(p.c), seed, req.locale)),
     });
   }
   await step(ports, 'rule_pick', pool.length, 0, 0, uid);

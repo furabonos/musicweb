@@ -105,9 +105,9 @@ export function MeView({
             {me.playlists.map((p) => (
               <li key={p.id}>
                 {p.state === 'saved' ? (
-                  <a href={`/p/${p.id}`}>{p.title}</a>
+                  <a href={`/p/${p.id}`}>{p.title || t('me.videoSet')}</a>
                 ) : (
-                  <span>{p.title}</span>
+                  <span>{p.title || t('me.videoSet')}</span>
                 )}
                 <span className="me-meta">
                   {t('me.songs', { n: String(p.songs) })} ·{' '}

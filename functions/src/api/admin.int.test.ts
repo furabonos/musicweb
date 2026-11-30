@@ -202,9 +202,26 @@ describe('관리자 callable: 성공과 기록', () => {
     });
   });
 
+  it('옛 검색 한도 이름(T37 전)이 남은 문서에서 한쪽 몫만 바꿔도 다른 쪽은 나눈 값 그대로다', async () => {
+    await db.doc('config/runtime').set({ limits: { service: { ytSearchUser: 40 } } });
+    const { token } = await googleSignIn(ADMIN);
+    const r = await call('admin-setLimits', { service: { ytSearchSeed: 20 } }, token);
+    expect(r.error).toBeUndefined();
+    // 40을 5:3으로 나누면 기준 곡 25·후보 15. 기준 곡만 20으로 바꿨으니 후보는 15 그대로(기본값 30이 아님)
+    expect(r.result).toMatchObject({
+      after: { service: { ytSearchSeed: 20, ytSearchCandidate: 15 } },
+    });
+    const { readRuntimeConfig } = await import('../core/runtimeConfig.js');
+    expect((await readRuntimeConfig(db)).limits.service).toMatchObject({
+      ytSearchSeed: 20,
+      ytSearchCandidate: 15,
+    });
+  });
+
   it.each([
     ['YouTube 할당을 넘는 한도', { service: { ytUnits: 20_000 } }],
-    ['검색 합계 100 초과', { service: { ytSearchUser: 90 } }],
+    ['검색 합계 100 초과', { service: { ytSearchSeed: 60 } }],
+    ['옛 이름(T37 전)', { service: { ytSearchUser: 10 } }],
     ['모르는 카운터', { service: { unknown: 1 } }],
     ['음수', { user: { playlists: -1 } }],
     ['빈 입력', {}],
@@ -240,7 +257,12 @@ describe('긴급 정지가 바로 적용된다', () => {
     const input = { text: 'songs like Doja by Central Cee', locale: 'en' };
     const before = await call('playlists-create', input, admin.token);
     expect(before.error).toBeUndefined();
-    expect(before.result).toEqual({ ok: false, reason: 'seed_not_found' });
+    // 곡을 못 찾으면 해석한 이름도 함께 온다(이름 검색 T37)
+    expect(before.result).toEqual({
+      ok: false,
+      reason: 'seed_not_found',
+      seed: { artist: 'Central Cee', title: 'Doja' },
+    });
 
     const off = await call(
       'admin-setKillSwitch',

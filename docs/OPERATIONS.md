@@ -45,7 +45,8 @@
   "limits": {
     "service": {
       "ytUnits": 9000,
-      "ytSearchUser": 80,
+      "ytSearchSeed": 50,
+      "ytSearchCandidate": 30,
       "ytSearchJob": 20,
       "aiCostMicroUsd": 1000000,
       "exports": 5,
@@ -60,7 +61,7 @@
 
 - 규칙:
   - `ytUnits` ≤ 10,000이어야 한다.
-  - `ytSearchUser + ytSearchJob` ≤ 100이어야 한다.
+  - `ytSearchSeed + ytSearchCandidate + ytSearchJob` ≤ 100이어야 한다. (T37 전 이름 `ytSearchUser`가 문서에 남아 있으면 읽을 때 기준 곡 5 : 후보 3으로 나눈다. 관리자 화면은 새 이름만 받는다)
   - 모르는 필드나 잘못된 값이 있으면 **모든 예약과 스위치 확인이 거부된다**(막는 쪽으로 실패). 고친 뒤에는 바로 정상으로 돌아온다.
 - `aiCostMicroUsd`는 백만분의 1달러 단위다. $1 = 1,000,000.
 
