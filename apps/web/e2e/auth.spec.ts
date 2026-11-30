@@ -75,9 +75,10 @@ test('약관 동의 전에는 만들 수 없고(요청도 안 감), 약관을 �
   });
   await page.getByLabel('Describe the music you want').fill(REQUEST);
   await page.getByRole('button', { name: 'Make it' }).click();
-  await expect(page.getByRole('alert')).toHaveText(
-    'Agree to the terms at the top of the page to make a set.',
-  );
+  // 아래 오류 대신 위쪽 동의 안내로 옮기고 "동의합니다"에 포커스(실제 브라우저에서 화면 안에 보인다)
+  await expect(page.getByTestId('consent-agree')).toBeFocused();
+  await expect(page.getByTestId('consent-agree')).toBeInViewport();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   expect(creates).toBe(0);
 
   // 안내의 링크로 약관을 읽어도 안내는 남는다

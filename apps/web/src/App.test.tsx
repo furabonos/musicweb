@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { seoulDay, TERMS_VERSION, type MusicService, type PlayerEvents } from '@musicweb/shared';
 import {
   ApiError,
@@ -1016,7 +1016,15 @@ describe('내 재생목록 /me (T24)', () => {
 });
 
 describe('약관 동의 (T25, SPEC 4.12)', () => {
-  it('동의 전에는 위쪽에 안내가 뜨고 만들기를 부르지 않는다 → 동의하면 안내가 사라지고 만들 수 있다', async () => {
+  it('동의 전에는 위쪽에 안내가 뜨고 만들기를 부르지 않는다(안내로 옮기고 "동의합니다"에 포커스) → 동의하면 만들 수 있다', async () => {
+    // jsdom에는 scrollIntoView가 없어서 이 시험 동안만 기록용으로 넣는다(끝나면 지움)
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
     let consented = false;
     const api = fakeApi({
       me: vi.fn(async () => ({ ...ME, consented })),
@@ -1031,9 +1039,14 @@ describe('약관 동의 (T25, SPEC 4.12)', () => {
     ).toBe('https://www.youtube.com/t/terms');
     await ask();
     expect(api.create).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toBe(
-      'Agree to the terms at the top of the page to make a set.',
-    );
+    // 아래쪽 오류 안내로 옮기지 않고(그러면 동의 안내가 화면 밖), 위쪽 동의 안내로 옮긴다
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(scrolled.at(-1)).toBe(banner);
+    expect(document.activeElement).toBe(screen.getByTestId('consent-agree'));
+    // 다시 눌러도 다시 옮긴다(그사이 다른 곳으로 스크롤했을 수 있음)
+    (document.activeElement as HTMLElement).blur();
+    await ask();
+    expect(document.activeElement).toBe(screen.getByTestId('consent-agree'));
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('consent-agree'));
@@ -1081,10 +1094,9 @@ describe('약관 동의 (T25, SPEC 4.12)', () => {
     await screen.findByTestId('limits-left');
     expect(screen.queryByTestId('consent')).toBeNull();
     await ask();
-    expect(screen.getByRole('alert').textContent).toBe(
-      'Agree to the terms at the top of the page to make a set.',
-    );
     expect(await screen.findByTestId('consent')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('consent-agree')));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('열어 둔 화면의 약관 판이 예전 것이면(termsChanged) 새로고침 안내', async () => {
