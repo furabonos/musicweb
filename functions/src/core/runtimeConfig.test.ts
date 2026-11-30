@@ -90,14 +90,14 @@ describe('effectiveRecommendMode (D-052)', () => {
 });
 
 describe('옛 검색 한도 이름 ytSearchUser (T37 전 저장된 설정)', () => {
-  it('읽을 수 있고 기준 곡 5 : 후보 3으로 나눈다, 새 이름이 있으면 옛 값은 무시', () => {
+  it('읽을 수 있고 기준 곡 5 : 후보 3으로 나눈다, 새 이름이 있으면 그 값을 쓰고 빠진 쪽만 나눈 값', () => {
     expect(
       parseRuntimeConfig({ limits: { service: { ytSearchUser: 40 } } }).limits.service,
     ).toMatchObject({ ytSearchSeed: 25, ytSearchCandidate: 15 });
     expect(
       parseRuntimeConfig({ limits: { service: { ytSearchUser: 40, ytSearchSeed: 10 } } }).limits
         .service,
-    ).toMatchObject({ ytSearchSeed: 10, ytSearchCandidate: 30 });
+    ).toMatchObject({ ytSearchSeed: 10, ytSearchCandidate: 15 });
     expect(
       'ytSearchUser' in
         parseRuntimeConfig({ limits: { service: { ytSearchUser: 40 } } }).limits.service,

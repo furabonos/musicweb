@@ -147,7 +147,6 @@ export type AdminAction =
   | 'setExportTester'
   | 'runJob';
 
-/** YouTube 주소로 기준 곡 넣기(T36). 서버 `songs-checkLink` 응답 */
 /** 이름으로 YouTube 검색(T37). 서버 functions/src/core/seedSearch.ts와 같은 모양 */
 export type SeedSearchResult =
   | { status: 'known'; songId: string }
@@ -155,6 +154,7 @@ export type SeedSearchResult =
   | { status: 'none' }
   | { status: 'paste_link' };
 
+/** YouTube 주소로 기준 곡 넣기(T36). 서버 `songs-checkLink` 응답 */
 export type LinkCheck =
   | { status: 'known'; songId: string; lowInfo: boolean }
   | { status: 'not_music' }

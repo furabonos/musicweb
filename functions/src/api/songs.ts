@@ -125,7 +125,7 @@ function seedSearchPorts(db: Firestore): SeedSearchPorts {
       events,
       search: async (q, uid, n) => {
         await budget.spend({ ytUnits: 0, ytSearchSeed: 1 }, { uid, searches: 1 });
-        return fakeSearch(q).slice(0, n + 1);
+        return fakeSearch(q).slice(0, n);
       },
       videos: fake.yt.videos,
     };

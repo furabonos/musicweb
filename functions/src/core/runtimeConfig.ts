@@ -115,20 +115,22 @@ const docLimitsSchema = z.strictObject({
   user: partialRecord(USER_COUNTERS, count).optional(),
 });
 
-/** 옛 ytSearchUser 한도를 새 두 몫으로 나눈다(새 이름이 하나라도 있으면 옛 값은 무시) */
+/**
+ * 옛 ytSearchUser 한도를 새 두 몫으로 나눈다. 새 이름이 있으면 그 값을 쓰고, 빠진 쪽만 나눈 값으로 채운다
+ * (관리자가 한쪽만 고쳐도 다른 쪽이 기본값으로 바뀌지 않게, 리뷰 반영)
+ */
 export function splitLegacySearch(
   service: Partial<Record<ServiceCounter | typeof LEGACY_SEARCH_USER, number>> | undefined,
 ): Partial<Record<ServiceCounter, number>> | undefined {
   if (!service) return service;
   const { [LEGACY_SEARCH_USER]: legacy, ...rest } = service;
-  if (
-    legacy === undefined ||
-    rest.ytSearchSeed !== undefined ||
-    rest.ytSearchCandidate !== undefined
-  )
-    return rest;
+  if (legacy === undefined) return rest;
   const seed = Math.round((legacy * 5) / 8);
-  return { ...rest, ytSearchSeed: seed, ytSearchCandidate: legacy - seed };
+  return {
+    ...rest,
+    ytSearchSeed: rest.ytSearchSeed ?? seed,
+    ytSearchCandidate: rest.ytSearchCandidate ?? legacy - seed,
+  };
 }
 
 const docSchema = z.strictObject({

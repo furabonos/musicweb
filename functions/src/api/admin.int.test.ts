@@ -202,6 +202,22 @@ describe('관리자 callable: 성공과 기록', () => {
     });
   });
 
+  it('옛 검색 한도 이름(T37 전)이 남은 문서에서 한쪽 몫만 바꿔도 다른 쪽은 나눈 값 그대로다', async () => {
+    await db.doc('config/runtime').set({ limits: { service: { ytSearchUser: 40 } } });
+    const { token } = await googleSignIn(ADMIN);
+    const r = await call('admin-setLimits', { service: { ytSearchSeed: 20 } }, token);
+    expect(r.error).toBeUndefined();
+    // 40을 5:3으로 나누면 기준 곡 25·후보 15. 기준 곡만 20으로 바꿨으니 후보는 15 그대로(기본값 30이 아님)
+    expect(r.result).toMatchObject({
+      after: { service: { ytSearchSeed: 20, ytSearchCandidate: 15 } },
+    });
+    const { readRuntimeConfig } = await import('../core/runtimeConfig.js');
+    expect((await readRuntimeConfig(db)).limits.service).toMatchObject({
+      ytSearchSeed: 20,
+      ytSearchCandidate: 15,
+    });
+  });
+
   it.each([
     ['YouTube 할당을 넘는 한도', { service: { ytUnits: 20_000 } }],
     ['검색 합계 100 초과', { service: { ytSearchSeed: 60 } }],

@@ -71,7 +71,10 @@ describe('runMetrics', () => {
     await db.doc('songs/s3/links/v3').set({ status: 'blocked' });
     const yesterday = pacificDay(new Date(NOW.getTime() - 24 * 3600_000));
     await db.doc(`metrics/${yesterday}`).set({ catalog: { playableSongs: { value: 1 } } });
-    await db.doc(`usage/${pacificDay(NOW)}`).set({ ytUnits: 100, ytSearchUser: 3 });
+    // 남은 사용자 검색 = 기준 곡 50 + 후보 30 - (기준 곡 1 + 후보 1 + 옛 이름 1, T37)
+    await db
+      .doc(`usage/${pacificDay(NOW)}`)
+      .set({ ytUnits: 100, ytSearchSeed: 1, ytSearchCandidate: 1, ytSearchUser: 1 });
     await db.doc('metrics/current').set({ eval: { at: at(8), matching: { score: 0.98 } } });
 
     const ev = memoryEvents();

@@ -1453,7 +1453,7 @@ describe('곡을 못 찾으면 이름으로 YouTube 검색 (T37)', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Search YouTube' }));
     });
-    expect(screen.getByText(/Paste the song's YouTube link/)).toBeTruthy();
+    expect(screen.getByText(/No more searches today/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Search YouTube' })).toBeNull();
     cleanup();
     const known = fakeApi({

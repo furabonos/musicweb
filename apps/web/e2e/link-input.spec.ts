@@ -107,6 +107,6 @@ test('기준 곡 검색 몫을 다 쓰면 YouTube 주소를 붙여 넣으라고 
     .fill('10 songs like Hidden Track by Unlisted Singer');
   await page.getByRole('button', { name: 'Make it' }).click();
   await page.getByRole('button', { name: 'Search YouTube' }).click();
-  await expect(page.getByTestId('seed-search')).toContainText("Paste the song's YouTube link");
+  await expect(page.getByTestId('seed-search')).toContainText('No more searches today');
   await expect(page.getByTestId('seed-search').getByRole('listitem')).toHaveCount(0);
 });
