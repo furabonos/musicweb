@@ -16,9 +16,11 @@ export function SeedLabel({ seed }: { seed: SeedView }) {
   const { videoTitle, channelTitle } = seed.lowInfo;
   return (
     <span className="based-on">
-      {videoTitle
-        ? t('results.basedOnVideo', { title: videoTitle, channel: channelTitle })
-        : t('results.basedOnGone')}{' '}
+      {!videoTitle
+        ? t('results.basedOnGone')
+        : channelTitle
+          ? t('results.basedOnVideo', { title: videoTitle, channel: channelTitle })
+          : t('results.basedOnVideoOnly', { title: videoTitle })}{' '}
       <span className="source-note">{t('results.fromYouTube')}</span>
     </span>
   );

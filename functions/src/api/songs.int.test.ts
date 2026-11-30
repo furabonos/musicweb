@@ -212,7 +212,7 @@ describe('YouTube 주소로 기준 곡 (T36, SPEC 4.4, D-041)', () => {
       artist: 'Nobody Known',
       title: 'Mystery Song',
     });
-    // 정보가 적은 곡은 곡 고르기로 만들 수 없다(추천은 T38)
+    // 정보가 적은 곡도 기준 곡으로 만든다(T38). 이 채널·확인 이름에는 곡 목록의 이웃이 없어 0곡이고 모자람 안내
     const made = await callFunction(
       'playlists-create',
       {
@@ -223,7 +223,13 @@ describe('YouTube 주소로 기준 곡 (T36, SPEC 4.4, D-041)', () => {
       },
       token,
     );
-    expect(made.error?.details?.reason).toBe('seedSongNotFound');
+    expect(made.error).toBeUndefined();
+    expect(made.result).toMatchObject({
+      ok: true,
+      items: [],
+      shortfall: { requested: 5, got: 0 },
+      seed: { artist: '', title: '', lowInfo: { channelTitle: 'Nobody Known' } },
+    });
   });
 
   it('영상 설명·태그는 확인 기록·곡·연결·비공개 이름 어디에도 없다, 이벤트는 경로·결과만', async () => {

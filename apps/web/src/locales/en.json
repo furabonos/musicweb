@@ -18,6 +18,7 @@
   "results.title": "Your set",
   "results.basedOn": "Based on {title} · {artist}",
   "results.basedOnVideo": "Based on video: {title} · {channel}",
+  "results.basedOnVideoOnly": "Based on video: {title}",
   "results.basedOnGone": "Based on a YouTube video that is no longer available",
   "results.fromYouTube": "(Video title and channel: YouTube)",
   "results.lowInfo": "This song isn't in our music info, so we picked songs from the same channel, songs saved in sets with it, and more. With little info, the picks may be less accurate.",

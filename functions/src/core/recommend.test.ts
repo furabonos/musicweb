@@ -1141,6 +1141,28 @@ describe('정보가 적은 기준 곡 (T38, SPEC 4.4)', () => {
     );
   });
 
+  it('확인한 아티스트의 곡은 보이는 목록에 2곡까지만(기준 곡 아티스트 상한), 이름은 결과에 없음', async () => {
+    const more = [50, 51, 52, 53].map((n) => ({
+      ...BY_LABEL,
+      mbid: mbid(n),
+      title: `Muse Song ${n}`,
+    }));
+    const s = lowInfoWorld();
+    s.ports.channelSongs = async () => [];
+    s.ports.cooccur = async () => [];
+    s.ports.artistSongs = async () => [BY_LABEL, ...more];
+    s.ports.songs.byIds = async (ids) =>
+      new Map(
+        [BY_LABEL, SIMILAR, ...more].filter((x) => ids.includes(x.mbid)).map((x) => [x.mbid, x]),
+      );
+    s.ports.links = async (ids) => new Map(ids.map((id) => [id, [link(`v${id.slice(-10)}`)]]));
+    const r = await recommend(s.ports, lowReq({ count: 10 }), { uid: 'u1' });
+    if (!r.ok) throw new Error('fail');
+    expect(r.items.filter((i) => i.artist === 'Muse')).toHaveLength(2);
+    expect(r.items.map((i) => i.title)).toContain('Every You Every Me');
+    expect(r.seed.artist).toBe('');
+  });
+
   it('averageVector: 길이 1로 맞추고 연대는 가장 많은 것, 태그가 없으면 null', () => {
     const v = averageVector([
       { songId: 'a', ...vec(['rock'], 1997) },

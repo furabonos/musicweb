@@ -19,6 +19,7 @@ const ADMIN = 'admin@example.com';
 const REQUEST = '10 songs like Doja by Central Cee';
 
 interface Item {
+  artist?: string;
   songId: string;
   title: string;
   reason: string | null;
@@ -649,6 +650,45 @@ describe('정보가 적은 기준 곡으로 만들기 (T38, SPEC 4.4)', () => {
     // 한도를 쓰기 전에 거부한다
     const usage = await db.collection(`users/${uid}/usage`).get();
     expect(usage.docs.every((d) => !d.get('explains'))).toBe(true);
+
+    // 연결이 없어지면 공유 화면은 그래도 열리고 "볼 수 없는 영상"(빈 제목)
+    await db.doc(`songs/${LI}/links/liVideo0001`).update({ status: 'gone' });
+    const gone = (await callFunction('playlists-get', { id: out.id }, token)).result as {
+      seed: unknown;
+      items: unknown[];
+    };
+    expect(gone.seed).toEqual({
+      artist: '',
+      title: '',
+      lowInfo: { videoTitle: '', channelTitle: '' },
+    });
+    expect(gone.items).toHaveLength(5);
+  });
+
+  it('같은 채널 곡이 없어도 확인한 아티스트 이름이 곡 목록에 있으면 그 아티스트 곡(2곡까지)으로 고른다', async () => {
+    await seedLowInfo();
+    await db.doc(`songs/${LI}/links/liVideo0001`).update({ channelId: 'UCnobodyElse000000000000' });
+    await db
+      .doc(`songs/${LI}/private/label`)
+      .set({ artist: 'Central Cee', title: 'Unknown Track' });
+    const { token } = await googleSignIn(ADMIN);
+    const r = await callFunction(
+      'playlists-create',
+      {
+        seedSongId: LI,
+        count: 10,
+        include: { live: false, cover: false, remix: false },
+        locale: 'en',
+      },
+      token,
+    );
+    expect(r.error).toBeUndefined();
+    const out = r.result as Created & { items: (Item & { artist: string })[] };
+    // 곡 키 앞부분이 "central cee|"인 곡만(공동 작업 "Dave & Central Cee"는 아님), 기준 곡 아티스트 상한 2곡
+    expect(out.items).toHaveLength(2);
+    expect(out.items.every((i) => i.artist === 'Central Cee')).toBe(true);
+    expect(out.items.every((i) => i.reason === 'Close in genre and mood info.')).toBe(true);
+    expect(JSON.stringify(out)).not.toContain('Unknown Track');
   });
 
   it('연결이 없어진 정보가 적은 곡은 거부(seed_not_found), 정보가 적은 곡의 비공개 이름 문서는 클라이언트가 못 읽는다', async () => {

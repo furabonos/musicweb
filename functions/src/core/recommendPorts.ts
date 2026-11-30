@@ -115,7 +115,7 @@ export async function readLowInfoSeed(db: Firestore, songId: string): Promise<Lo
     ref.collection('links').where('status', '==', 'active').limit(1).get(),
     ref.collection('private').doc('label').get(),
   ]);
-  if (!song.exists || (song.get('lowInfo') !== true && song.get('mbid'))) return null;
+  if (!song.exists || song.get('lowInfo') !== true) return null;
   const link = links.docs[0];
   const channelId = link?.get('channelId') as unknown;
   if (!link || typeof channelId !== 'string' || !channelId) return null;
@@ -128,7 +128,7 @@ export async function readLowInfoSeed(db: Firestore, songId: string): Promise<Lo
   };
 }
 
-/** 이 채널에 active로 연결된 곡 ID(곡마다 한 번, 연결 문서 순서). 링크 컬렉션 그룹의 channelId 색인을 쓴다 */
+/** 이 채널에 active로 연결된 곡 ID(곡마다 한 번). 링크 컬렉션 그룹 (channelId, status) 색인을 쓴다 */
 export async function readChannelSongs(
   db: Firestore,
   channelId: string,
@@ -137,12 +137,14 @@ export async function readChannelSongs(
   const snap = await db
     .collectionGroup('links')
     .where('channelId', '==', channelId)
+    .where('status', '==', 'active')
+    // 곡 하나에 연결이 여럿일 수 있어 넉넉히 읽고 곡마다 한 번만 남긴다
     .limit(limit * 2)
     .get();
   const ids = new Set<string>();
   for (const d of snap.docs) {
     const song = d.ref.parent.parent;
-    if (d.get('status') !== 'active' || !song?.path.startsWith('songs/')) continue;
+    if (!song?.path.startsWith('songs/')) continue;
     ids.add(song.id);
     if (ids.size >= limit) break;
   }

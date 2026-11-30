@@ -18,6 +18,7 @@
   "results.title": "재생목록",
   "results.basedOn": "기준 곡: {title} · {artist}",
   "results.basedOnVideo": "기준 영상: {title} · {channel}",
+  "results.basedOnVideoOnly": "기준 영상: {title}",
   "results.basedOnGone": "기준 영상: 지금은 볼 수 없는 YouTube 영상",
   "results.fromYouTube": "(영상 제목·채널: YouTube)",
   "results.lowInfo": "이 곡은 음악 정보에 없어 같은 채널의 곡, 같이 담긴 곡 등으로 골랐어요. 정보가 적어 정확도가 낮을 수 있어요.",

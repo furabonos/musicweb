@@ -536,7 +536,15 @@ async function recommendLowInfo(
     ? await enrichScores(ports, pre, playable.slice(0, L.maxPickPool), L)
     : new Map<string, TagInfo>();
   const pool = playable.sort((a, b) => b.c.score - a.c.score).slice(0, L.maxPickPool);
-  const seed: Seed = { songId, lbMbid: songId, artistMbid: null, artist: '', title: '', key: '' };
+  // 확인한 아티스트 이름은 "기준 곡 아티스트 곡은 몇 곡까지만" 상한에만 쓴다(이유 문장·결과에는 쓰지 않음)
+  const seed: Seed = {
+    songId,
+    lbMbid: songId,
+    artistMbid: null,
+    artist: info.labelArtist ?? '',
+    title: '',
+    key: '',
+  };
   const items = await rulePick(ports, seed, req, req.count + spares, pool, user.uid, tagInfo, true);
   return {
     ok: true,
@@ -1065,13 +1073,11 @@ export function ruleReason(
       return `${seed.artist} 팬이 좋아할 만한 비슷한 아티스트의 곡이에요.`;
     if (source === 'lastfm') return `「${seed.title}」 다음에 자주 재생되는 곡이에요.`;
     if (source === 'cooccur') return `「${seed.title}」 재생목록에 같이 담긴 곡이에요.`;
-    if (source === 'channel') return `「${seed.title}」 같은 채널에 올라온 곡이에요.`;
     return `「${seed.title}」 청취자들이 함께 듣는 곡이에요.`;
   }
   if (source === 'similar_artist') return `From an artist similar to ${seed.artist}.`;
   if (source === 'lastfm') return `Often played alongside ${seed.title}.`;
   if (source === 'cooccur') return `Often saved in sets with ${seed.title}.`;
-  if (source === 'channel') return `Uploaded on the same channel as ${seed.title}.`;
   return `People who play ${seed.title} also play this.`;
 }
 

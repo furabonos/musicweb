@@ -143,8 +143,10 @@ async function refreshLinks(
         batch.update(doc.ref, {
           ytTitle: v.title,
           channelId: v.channelId,
-          // 채널 이름은 주소로 넣은 연결만 가진다(T38). 있을 때만 갱신한다
-          ...(doc.get('channelTitle') !== undefined ? { channelTitle: v.channelTitle } : {}),
+          // 채널 이름은 주소로 넣은 연결·채널 수집 연결만 쓴다(T38·T39). T38 전 연결도 여기서 채운다
+          ...(doc.get('linkedBy') === 'user_link' || doc.get('linkedBy') === 'channel'
+            ? { channelTitle: v.channelTitle }
+            : {}),
           embeddable: v.embeddable,
           madeForKids: v.madeForKids,
           durationSec: v.durationSec,

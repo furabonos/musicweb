@@ -12,7 +12,6 @@ import {
   type SeedFailReason,
 } from './parseRequest.js';
 import type { RecommendResult } from './recommend.js';
-import { readLowInfoSeed } from './recommendPorts.js';
 import type { RequestTally } from './requestTally.js';
 import { statIncrements } from './siteStats.js';
 import { addPairsInTx } from './cooccur.js';
@@ -509,10 +508,49 @@ async function seedView(
 ): Promise<SeedView> {
   const base = { artist: seed?.artist ?? '', title: seed?.title ?? '' };
   if (seed?.lowInfo !== true || typeof seed.songId !== 'string') return base;
-  const info = await readLowInfoSeed(db, seed.songId);
+  const gone = { ...base, lowInfo: { videoTitle: '', channelTitle: '' } };
+  try {
+    return (await lowInfoSeedNow(db, seed.songId)) ?? gone;
+  } catch {
+    // 기준 곡 표시는 보조 정보: 못 읽어도 재생목록은 연다("지금은 볼 수 없는 영상")
+    return gone;
+  }
+}
+
+/**
+ * 정보가 적은 기준 곡의 지금 모습(공개 열기용, 비공개 이름 문서는 읽지 않음).
+ * - 밤 다시 대조(T39)로 다른 곡에 합쳐졌으면(mergedInto) 그 곡, 보통 곡이 됐으면 그 이름
+ * - 아직 정보가 적은 곡이면 active 연결의 영상 제목·채널. 연결이 없으면 null
+ */
+async function lowInfoSeedNow(db: Firestore, songId: string): Promise<SeedView | null> {
+  let ref = db.doc(`songs/${songId}`);
+  let song = await ref.get();
+  const merged = song.get('mergedInto') as unknown;
+  if (typeof merged === 'string' && merged) {
+    ref = db.doc(`songs/${merged}`);
+    song = await ref.get();
+  }
+  if (!song.exists) return null;
+  const artist = song.get('artist') as unknown;
+  const title = song.get('title') as unknown;
+  if (
+    song.get('lowInfo') !== true &&
+    typeof artist === 'string' &&
+    artist &&
+    typeof title === 'string' &&
+    title
+  )
+    return { artist, title };
+  const links = await ref.collection('links').where('status', '==', 'active').limit(1).get();
+  const link = links.docs[0];
+  if (!link) return null;
   return {
-    ...base,
-    lowInfo: { videoTitle: info?.videoTitle ?? '', channelTitle: info?.channelTitle ?? '' },
+    artist: '',
+    title: '',
+    lowInfo: {
+      videoTitle: String(link.get('ytTitle') ?? ''),
+      channelTitle: String(link.get('channelTitle') ?? ''),
+    },
   };
 }
 
