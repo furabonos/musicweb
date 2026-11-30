@@ -49,10 +49,10 @@ export function SeedSearch(props: {
           {busy ? t('seedSearch.searching') : t('seedSearch.button')}
         </button>
       )}
-      {note && <p role="status">{t(note)}</p>}
+      {note && <div role="status">{t(note)}</div>}
       {found?.status === 'results' && (
         <>
-          <p>{t('seedSearch.pick')}</p>
+          <div className="seed-search-pick">{t('seedSearch.pick')}</div>
           <ul className="seed-search-results">
             {found.items.map((v) => (
               <li key={v.videoId}>

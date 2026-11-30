@@ -155,3 +155,27 @@ test('YouTube 주소 확인 창 (T36)', async ({ page }) => {
   await page.getByRole('button', { name: '한국어' }).click();
   await shot(page, '10b-link-confirm-ko');
 });
+
+test('곡을 못 찾으면 YouTube에서 찾아보기 결과 (T37)', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page, 'searcher@example.com');
+  await page
+    .getByLabel('Describe the music you want')
+    .fill('10 songs like Hidden Track by Unlisted Singer');
+  await page.getByRole('button', { name: 'Make it' }).click();
+  await page.getByRole('button', { name: 'Search YouTube' }).click();
+  await expect(page.getByTestId('seed-search').getByRole('listitem')).toHaveCount(5);
+  await shot(page, '11-seed-search');
+});
+
+test('정보가 적은 곡으로 만든 결과 (T38)', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page, 'lowinfo@example.com');
+  await page.getByLabel('Describe the music you want').fill('https://youtu.be/fakeOnDemo1');
+  await page.getByRole('button', { name: 'Make it' }).click();
+  await page.getByRole('button', { name: 'Make a set from this song' }).click();
+  await expect(page.locator('ol.songs > li')).toHaveCount(10);
+  await shot(page, '12-low-info-result');
+  await page.getByRole('button', { name: '한국어' }).click();
+  await shot(page, '12b-low-info-result-ko');
+});

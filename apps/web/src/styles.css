@@ -1063,3 +1063,23 @@ a.brand {
   display: flex;
   gap: 8px;
 }
+
+/* 이름으로 YouTube 검색 결과 (T37): 실패 안내 안에 놓이므로 글머리 없이 세로로 */
+.seed-search {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.seed-search .seed-search-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.seed-search .seed-search-results .btn-ghost {
+  text-align: left;
+}
