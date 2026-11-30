@@ -54,6 +54,7 @@ const EN: Record<LegalKind, LegalDoc> = {
             'YouTube account connection (only for invited testers, if you choose to connect): an encrypted access token and a list of the playlists Tunetrail created in your YouTube account.',
             'Service records: events such as "a set was made" or "a limit was reached", stored under a pseudonym (a hash made with our secret key) instead of your account ID, email or what you typed.',
             'Request counts: which songs and artists were asked for, counted by number of people only, with no record of who asked. To count each person once, a pseudonym is kept for 2 days (30 days for names we could not find).',
+            'Songs saved together: when you save a set, we add 1 to a count for each pair of songs in it and use these counts to recommend songs. The counts do not record who saved the set or which set it was, and a pair is used only after it appears in at least 3 different sets.',
           ],
         ],
       },
@@ -89,7 +90,7 @@ const EN: Record<LegalKind, LegalDoc> = {
         heading: 'Deleting your data',
         blocks: [
           'Open "My sets" (/me) and choose "Delete my account". Your sets, private requests, usage, YouTube connection and sign-in account are deleted right away. If something fails, we keep retrying and finish within 7 days.',
-          `You can also ask through [GitHub issues](${LINKS.contact}); we handle deletion requests within 7 days. Request counts, pseudonymous service records and admin action records stay, as described above.`,
+          `You can also ask through [GitHub issues](${LINKS.contact}); we handle deletion requests within 7 days. Request counts, songs-saved-together counts, pseudonymous service records and admin action records stay, as described above.`,
         ],
       },
       {
@@ -184,6 +185,7 @@ const KO: Record<LegalKind, LegalDoc> = {
             'YouTube 계정 연결(초대된 테스트 사용자만, 직접 연결한 경우): 암호화한 연결 정보와 Tunetrail이 내 YouTube 계정에 만든 재생목록 목록.',
             '서비스 기록: "재생목록을 만듦", "한도에 닿음" 같은 기록. 계정 번호·이메일·입력한 문장 대신 가명(운영자의 비밀 키로 만든 해시)으로 남깁니다.',
             '요청 횟수: 어떤 곡·아티스트가 요청됐는지 사람 수로만 셉니다. 누가 요청했는지는 남기지 않습니다. 한 사람을 한 번만 세려고 가명을 2일(찾지 못한 이름은 30일) 둡니다.',
+            '같이 담긴 곡: 재생목록을 저장하면 그 안의 곡 두 개씩 짝지어 횟수를 1씩 올리고, 이 횟수를 추천에 씁니다. 누가 저장했는지, 어느 재생목록인지는 남기지 않으며, 서로 다른 재생목록 3개 이상에 함께 담긴 곡만 씁니다.',
           ],
         ],
       },
@@ -219,7 +221,7 @@ const KO: Record<LegalKind, LegalDoc> = {
         heading: '삭제 방법',
         blocks: [
           '"내 재생목록"(/me)에서 "계정 삭제"를 누르면 재생목록, 비공개 요청, 사용량, YouTube 연결, 로그인 계정이 바로 지워집니다. 중간에 실패하면 다시 시도해 7일 안에 끝냅니다.',
-          `[GitHub 이슈](${LINKS.contact})로 요청해도 되며, 삭제 요청은 7일 안에 처리합니다. 요청 횟수, 가명으로 남긴 서비스 기록, 관리자 조치 기록은 위에 적은 대로 남습니다.`,
+          `[GitHub 이슈](${LINKS.contact})로 요청해도 되며, 삭제 요청은 7일 안에 처리합니다. 요청 횟수, 같이 담긴 곡 횟수, 가명으로 남긴 서비스 기록, 관리자 조치 기록은 위에 적은 대로 남습니다.`,
         ],
       },
       {

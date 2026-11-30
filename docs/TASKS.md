@@ -591,7 +591,7 @@
     - integration `functions/src/jobs/channelCollect.int.test.ts` — 상한 지킴, 음악 분류가 아니면 건너뜀, 긴급 정지면 호출 0건, 단위 사용량 기대값
     - integration `purge.int.test.ts`(확장) — 31일 된 `channelSongs` 0건
 
-- [ ] **T40 같이 담긴 곡 집계** — SPEC 4.3a
+- [x] **T40 같이 담긴 곡 집계** — SPEC 4.3a
   - 의존: T24, T30
   - 산출물:
     - `core/cooccur.ts`: `playlists.save` 때 곡 쌍 횟수 +1(트랜잭션, `cooccurCounted` 표시로 한 번만), 바꾸기로 넣은 곡 쌍은 `swapCount`

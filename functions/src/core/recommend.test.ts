@@ -933,3 +933,34 @@ describe('recommend — 미리 계산한 방식 (T30, D-047)', () => {
     expect(calls).toContain('llm.pick');
   });
 });
+
+describe('같이 담긴 곡 출처 (T40, SPEC 4.3a)', () => {
+  it('다른 출처가 비어도 같이 담긴 곡이 후보가 되고, AI 없이 고르면 "같이 담긴 곡" 문장', async () => {
+    const { ports, calls } = setup(world({ lbSimilar: [], aiCandidates: [] }));
+    const asked: string[] = [];
+    ports.cooccur = async (id) => {
+      asked.push(id);
+      return [{ songId: NO_SURPRISES.mbid, weight: 5 }];
+    };
+    const r = await recommend(ports, req({ count: 1 }), { uid: 'u1' }, { mode: 'precomputed' });
+    if (!r.ok) throw new Error('fail');
+    expect(asked).toEqual([SEED.mbid]);
+    expect(r.items.map((i) => i.title)).toEqual(['No Surprises']);
+    expect(r.items[0]?.reason).toBe('Often saved in sets with Karma Police.');
+    expect(calls.filter((c) => c.startsWith('llm.'))).toEqual([]);
+  });
+
+  it('곡 목록에 없는 곡 ID는 건너뛰고, 출처 장애가 나도 추천은 계속', async () => {
+    const { ports } = setup(world({ aiCandidates: [] }));
+    ports.cooccur = async () => [{ songId: 'not-in-catalog', weight: 9 }];
+    const r = await recommend(ports, req({ count: 1 }), { uid: 'u1' }, { mode: 'precomputed' });
+    expect(r.ok).toBe(true);
+    const down = setup(world({ aiCandidates: [] }));
+    down.ports.cooccur = async () => {
+      throw new SourceUnavailableError('listenbrainz', 503);
+    };
+    expect(
+      (await recommend(down.ports, req({ count: 1 }), { uid: 'u1' }, { mode: 'precomputed' })).ok,
+    ).toBe(true);
+  });
+});

@@ -51,6 +51,14 @@ const NEEDS: Need[] = [
     },
   },
   {
+    what: '같이 담긴 곡 집계(4.3a): 누가·어느 재생목록인지 없음, 3개 이상, 계정 삭제 뒤 남음',
+    doc: 'privacy',
+    match: {
+      en: /do not record who saved the set or which set it was, and a pair is used only after it appears in at least 3 different sets[\s\S]*songs-saved-together counts[^.]*stay/,
+      ko: /누가 저장했는지, 어느 재생목록인지는 남기지 않으며, 서로 다른 재생목록 3개 이상[\s\S]*같이 담긴 곡 횟수[^.]*남습니다/,
+    },
+  },
+  {
     what: '요청 횟수 집계(4.3b)',
     doc: 'privacy',
     match: { en: /no record of who asked/, ko: /누가 요청했는지는 남기지 않습니다/ },
@@ -111,8 +119,8 @@ describe('splitLinks', () => {
 describe('약관 판 고정 (D-060)', () => {
   // 본문을 고치면 판(TERMS_VERSION)도 바꿔야 사용자에게 다시 동의를 받는다. 둘을 같이 고정해 한쪽만 바뀌면 실패한다
   const LOCK = {
-    version: '2026-11-30',
-    sha256: '0611b49ab5d6b25868226a96b2884b7ba55eb036fd35e76db8008359826128df',
+    version: '2026-12-01',
+    sha256: '35e32c669ad462bffd7ec7d36b67ede2b85af52e8c6ab79a7770f2e143372848',
   };
 
   it('본문이 바뀌면 판도 바꾼다', () => {

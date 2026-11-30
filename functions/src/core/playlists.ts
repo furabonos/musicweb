@@ -14,6 +14,7 @@ import {
 import type { RecommendResult } from './recommend.js';
 import type { RequestTally } from './requestTally.js';
 import { statIncrements } from './siteStats.js';
+import { addPairsInTx } from './cooccur.js';
 import { KillSwitchError, type ServiceCounter, type UserCounter } from './runtimeConfig.js';
 
 /**
@@ -34,6 +35,8 @@ export interface PlaylistItem {
   title: string;
   /** AI가 화면 언어로 쓴 한 줄 이유. 화면은 글자로만 그린다(HTML 아님). */
   reason: string | null;
+  /** 사용자가 "바꾸기"로 넣은 곡(같이 담긴 곡 집계의 가중치, T40) */
+  swapped?: boolean;
 }
 
 /** 화면에 돌려주는 곡: 지금 재생할 영상(없으면 null). */
@@ -421,7 +424,7 @@ export async function updatePlaylist(
       if (!inList.has(s.songId) && playable.has(s.songId)) next = s;
     }
     if (!next) throw new PlaylistError('noSpare');
-    items[input.position] = next;
+    items[input.position] = { ...next, swapped: true };
     tx.update(ref, { items, updatedAt: FieldValue.serverTimestamp() });
     tx.update(privRef, { spares });
     return { items, include: p.include };
@@ -445,10 +448,20 @@ export async function savePlaylist(
   await assertNotBlocked(deps.db, uid);
   const ref = deps.db.doc(`playlists/${input.id}`);
   await deps.db.runTransaction(async (tx) => {
-    const p = readPlaylist(await tx.get(ref), uid);
+    const snap = await tx.get(ref);
+    const p = readPlaylist(snap, uid);
     if (p.state === 'saved') return;
+    // 같이 담긴 곡 집계(T40, SPEC 4.3a): 저장과 같은 트랜잭션에서 한 번만. 누가·어느 재생목록인지는 남기지 않는다
+    const counted = snap.get('cooccurCounted') === true;
+    if (!counted) {
+      addPairsInTx(tx, deps.db, {
+        seedSongId: String(snap.get('seed.songId') ?? ''),
+        items: p.items,
+      });
+    }
     tx.update(ref, {
       state: 'saved',
+      cooccurCounted: true,
       savedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
