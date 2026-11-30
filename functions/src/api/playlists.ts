@@ -30,6 +30,7 @@ import {
   updatePlaylist,
 } from '../core/playlists.js';
 import { explainPlaylist } from '../core/explain.js';
+import { recordVisit } from '../core/siteStats.js';
 import { BudgetExceededError } from '../core/budget.js';
 import {
   effectiveRecommendMode,
@@ -371,8 +372,22 @@ async function savingModeOn(db: Firestore): Promise<boolean> {
   }
 }
 
+const visitInput = z.strictObject({ last: z.string().max(10).nullable() });
+
 /** 화면용 공개 설정(로그인 불필요): "YouTube에서 열기" 방식(D-006), 절약 모드 여부(SPEC 3.4). */
 export const site = {
+  /**
+   * 방문 세기 (관리자 통계, SPEC 4.11a, T48, D-061). 브라우저가 마지막으로 센 날짜(last)만 받는다.
+   * 식별번호·IP를 남기지 않고 날짜·달 합계만 더한다. 센 날짜(day)를 돌려주면 브라우저가 저장한다.
+   * 로그인 없이 부르고 부를 때마다 쓰므로 다른 공개 함수처럼 인스턴스 수를 묶는다.
+   */
+  visit: onCall({ maxInstances: 3 }, (req) =>
+    handle(async () => {
+      const input = visitInput.safeParse(req.data);
+      if (!input.success) throw new HttpsError('invalid-argument', 'bad request');
+      return recordVisit(getFirestore(), input.data.last);
+    }),
+  ),
   // 키 값은 읽기만 해서 "AI 없음"인지 판단한다(값은 내보내지 않음)
   config: onCall({ secrets: [secrets.ANTHROPIC_API_KEY] }, () =>
     handle(async () => {

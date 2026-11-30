@@ -31,6 +31,9 @@ const SERVER_ONLY = [
   'requestTallySeen/h1',
   // T24 계정 삭제 표시 (D-059): 본인도 읽지 못한다
   'accountDeletions/alice',
+  // T48 관리자 통계 (D-061): 관리자도 직접 읽지 못하고 admin-overview로 받는다
+  'siteStats/2026-11-30',
+  'siteStats/2026-11',
 ];
 const collectionOf = (path: string) => path.split('/').slice(0, -1).join('/');
 const WHO = { alice: as.alice, admin: as.admin, anon: as.anon };

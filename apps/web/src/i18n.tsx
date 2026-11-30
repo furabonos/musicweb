@@ -59,3 +59,20 @@ export function useI18n(): I18n {
   if (!v) throw new Error('I18nProvider 안에서 쓰세요.');
   return v;
 }
+
+/**
+ * 이 안에서는 화면 언어 설정과 상관없이 정한 언어로 보여 준다(관리자 화면은 한국어, D-061).
+ * 언어 바꾸기는 바깥 설정을 그대로 바꾼다.
+ */
+export function FixedLocale({ locale, children }: { locale: Locale; children: ReactNode }) {
+  const outer = useI18n();
+  const value = useMemo<I18n>(
+    () => ({
+      locale,
+      setLocale: outer.setLocale,
+      t: (key, vars) => format(MESSAGES[locale][key], vars),
+    }),
+    [locale, outer.setLocale],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

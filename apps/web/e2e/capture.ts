@@ -1,7 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { seedPlaylist, seedStatus } from '../../../tools/seed-emulator.ts';
+import { seoulDay } from '@musicweb/shared';
+import { seedPlaylist, seedSiteStats, seedStatus } from '../../../tools/seed-emulator.ts';
 import { useFakeYouTube } from './fakeYouTube';
 import { ask, resetCatalog, signIn } from './helpers';
 
@@ -99,9 +100,22 @@ test('현황판', async ({ page }) => {
 });
 
 test('관리자 화면', async ({ page }) => {
+  // 통계 그래프(T48)가 비지 않게 지난 30일 숫자를 넣는다(한국 날짜)
+  const kst = (ms: number) => seoulDay(new Date(ms));
+  const docs: Record<string, { visitors: number; playlists: number; signups: number }> = {};
+  for (let i = 0; i < 30; i++) {
+    const v = 20 + ((i * 37) % 60);
+    docs[kst(Date.now() - (29 - i) * 86_400_000)] = {
+      visitors: v,
+      playlists: Math.round(v / 3),
+      signups: i % 4,
+    };
+  }
+  docs[kst(Date.now()).slice(0, 7)] = { visitors: 1234, playlists: 410, signups: 42 };
+  await seedSiteStats(docs);
   await page.goto('/admin');
   await signIn(page);
-  await expect(page.getByRole('heading', { name: 'Station control room' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '방송국 조정실' })).toBeVisible();
   await shot(page, '05-admin');
 });
 

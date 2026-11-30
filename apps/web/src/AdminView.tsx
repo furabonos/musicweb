@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ApiError, type AdminAction, type AdminOverview, type MusicwebApi } from './api';
-import { useI18n, type MessageKey } from './i18n';
+import {
+  ApiError,
+  type AdminAction,
+  type AdminOverview,
+  type MusicwebApi,
+  type SiteStatCounts,
+} from './api';
+import { FixedLocale, useI18n, type MessageKey } from './i18n';
 import en from './locales/en.json';
 
 /**
@@ -18,7 +24,18 @@ type State =
   | { kind: 'error' }
   | { kind: 'ready'; o: AdminOverview };
 
-export function AdminView({ api, signedIn }: { api: MusicwebApi; signedIn: boolean }) {
+/** 관리자 화면 글은 화면 언어 설정과 상관없이 한국어다(관리자만 봄, D-061) */
+export function AdminView(props: { api: MusicwebApi; signedIn: boolean }) {
+  return (
+    <FixedLocale locale="ko">
+      <div lang="ko">
+        <AdminPanel {...props} />
+      </div>
+    </FixedLocale>
+  );
+}
+
+function AdminPanel({ api, signedIn }: { api: MusicwebApi; signedIn: boolean }) {
   const { t, locale } = useI18n();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -133,6 +150,8 @@ export function AdminView({ api, signedIn }: { api: MusicwebApi; signedIn: boole
           {notice.text}
         </div>
       )}
+
+      <StatsCard stats={o.stats} />
 
       <div className="card status-card">
         <h3>{t('admin.killSwitches')}</h3>
@@ -556,5 +575,106 @@ function EmailForm({
         {offLabel}
       </button>
     </form>
+  );
+}
+
+const STAT_KEYS = ['visitors', 'playlists', 'signups'] as const;
+type StatKey = (typeof STAT_KEYS)[number];
+
+/** 관리자 통계 (SPEC 4.11a, T48): 오늘·이번 달 숫자, 지난 30일 막대 그래프와 날짜별 표 */
+function StatsCard({ stats }: { stats: AdminOverview['stats'] }) {
+  const { t, locale } = useI18n();
+  const [shown, setShown] = useState<StatKey>('visitors');
+  const num = new Intl.NumberFormat(locale);
+  const tiles = (c: SiteStatCounts) => (
+    <dl className="admin-stat-tiles">
+      {STAT_KEYS.map((k) => (
+        <div key={k}>
+          <dt>{t(`admin.stat.${k}`)}</dt>
+          <dd>{num.format(c[k])}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+  const max = Math.max(1, ...stats.days.map((d) => d[shown]));
+  const W = 600;
+  const H = 120;
+  const slot = W / Math.max(1, stats.days.length);
+  return (
+    <div className="card status-card" data-testid="admin-stats">
+      <h3>{t('admin.stats')}</h3>
+      <p className="status-intro">{t('admin.statsHelp')}</p>
+      <div className="admin-stat-periods">
+        <section aria-label={t('admin.statToday', { day: stats.today.day })}>
+          <h4>{t('admin.statToday', { day: stats.today.day })}</h4>
+          {tiles(stats.today)}
+        </section>
+        <section aria-label={t('admin.statMonth', { month: stats.month.month })}>
+          <h4>{t('admin.statMonth', { month: stats.month.month })}</h4>
+          {tiles(stats.month)}
+        </section>
+      </div>
+      <div className="admin-row">
+        <h4>{t('admin.statChart')}</h4>
+        <div className="admin-stat-pick">
+          {STAT_KEYS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              className="btn-ghost"
+              aria-pressed={shown === k}
+              onClick={() => setShown(k)}
+            >
+              {t(`admin.stat.${k}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <svg
+        className="admin-stat-chart"
+        viewBox={`0 0 ${W} ${H + 16}`}
+        role="img"
+        aria-label={`${t('admin.statChart')}: ${t(`admin.stat.${shown}`)}`}
+      >
+        {stats.days.map((d, i) => {
+          const h = (d[shown] / max) * H;
+          return (
+            <g key={d.day}>
+              <rect x={i * slot + 2} y={H - h} width={slot - 4} height={h} rx={2}>
+                <title>{`${d.day}: ${num.format(d[shown])}`}</title>
+              </rect>
+              {(i === 0 || i === stats.days.length - 1) && (
+                <text x={i * slot + slot / 2} y={H + 13} textAnchor={i === 0 ? 'start' : 'end'}>
+                  {d.day.slice(5)}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      <details>
+        <summary>{t('admin.statTable')}</summary>
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th>{t('admin.statDay')}</th>
+              {STAT_KEYS.map((k) => (
+                <th key={k}>{t(`admin.stat.${k}`)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {[...stats.days].reverse().map((d) => (
+              <tr key={d.day}>
+                <td>{d.day}</td>
+                {STAT_KEYS.map((k) => (
+                  <td key={k}>{num.format(d[k])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </div>
   );
 }

@@ -273,5 +273,15 @@
   "footer.dataNote": "(tags CC BY-NC-SA · not YouTube)",
   "consent.reload": "The terms were just updated. Reload the page to read the new version.",
   "consent.reloadButton": "Reload",
-  "picker.noMatch": "Not in our song list yet. Describe it in the box below (for example “songs like Doja by Central Cee”) and we'll look it up."
+  "picker.noMatch": "Not in our song list yet. Describe it in the box below (for example “songs like Doja by Central Cee”) and we'll look it up.",
+  "admin.stats": "Visits and usage (Korea time)",
+  "admin.statsHelp": "Visitors are counted once a day and once a month per browser, including your own visits. New sign-ups are accounts that agreed to the terms for the first time.",
+  "admin.statToday": "Today ({day})",
+  "admin.statMonth": "This month ({month})",
+  "admin.stat.visitors": "Visitors",
+  "admin.stat.playlists": "Sets made",
+  "admin.stat.signups": "New sign-ups",
+  "admin.statChart": "Last 30 days",
+  "admin.statTable": "Show numbers by day",
+  "admin.statDay": "Day"
 }

@@ -273,5 +273,15 @@
   "footer.dataNote": "(태그 CC BY-NC-SA · YouTube 아님)",
   "consent.reload": "약관이 방금 바뀌었어요. 새로고침해서 새 약관을 읽어 주세요.",
   "consent.reloadButton": "새로고침",
-  "picker.noMatch": "아직 곡 목록에 없어요. 아래 검색창에 문장으로 적어 주시면 찾아볼게요. (예: “Central Cee의 Doja 같은 노래”)"
+  "picker.noMatch": "아직 곡 목록에 없어요. 아래 검색창에 문장으로 적어 주시면 찾아볼게요. (예: “Central Cee의 Doja 같은 노래”)",
+  "admin.stats": "방문·사용 통계 (한국 시간)",
+  "admin.statsHelp": "방문자는 브라우저마다 하루·한 달에 한 번 셉니다(같은 사람이 다른 브라우저로 오면 따로 셈, 관리자 본인 방문도 포함). 새 가입자는 약관에 처음 동의한 계정입니다.",
+  "admin.statToday": "오늘 ({day})",
+  "admin.statMonth": "이번 달 ({month})",
+  "admin.stat.visitors": "방문자",
+  "admin.stat.playlists": "만든 재생목록",
+  "admin.stat.signups": "새 가입자",
+  "admin.statChart": "지난 30일",
+  "admin.statTable": "날짜별 숫자 보기",
+  "admin.statDay": "날짜"
 }

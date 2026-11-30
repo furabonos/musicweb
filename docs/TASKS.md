@@ -693,6 +693,26 @@
     - unit `functions/src/jobs/schedules.test.ts`(새로) — 수집 함수의 실행 시간·마감 값·한 번에 도는 아티스트 수
     - integration `functions/src/jobs/ingest.int.test.ts`(기존) — 마감에 닿으면 멈추고 다음 실행에 이어 간다
 
+## N. 추가 기능 — 관리자 방문·사용 통계 (SPEC 4.11a, D-061)
+
+- [x] **T48 관리자 통계(방문자·만든 재생목록·새 가입자)와 관리자 화면 한국어 고정** — SPEC 4.11a, 4.12, 5
+  - 의존: T22, T24, T25
+  - 산출물:
+    - `functions/src/core/siteStats.ts`: 한국 시간 날짜(`seoulDay`), `siteStats/{yyyy-mm-dd}`·`siteStats/{yyyy-mm}`의 visitors·playlists·signups 더하기, 지난 30일·이번 달 읽기
+    - `site-visit` callable(입력 `{last}`: 브라우저가 마지막으로 센 날짜). 같은 날이면 세지 않고, 다른 날이면 그날 +1, 다른 달(또는 처음)이면 그달도 +1
+    - 만들기(`createPlaylist`)가 재생목록과 같은 쓰기 묶음에서 playlists +1, 첫 약관 동의(`recordConsent`, 전에 `consentAt` 없음)가 같은 트랜잭션에서 signups +1
+    - `admin-overview`에 `stats`(오늘·이번 달·지난 30일)
+    - 화면: 앱을 열 때 한 번 `site-visit`(브라우저 날짜가 저장값과 같으면 부르지 않음, 실패는 무시). 관리자 화면 맨 위 통계 카드(오늘·이번 달 숫자, 30일 막대 그래프, 날짜별 표). 관리자 화면 글은 언어 설정과 상관없이 한국어
+    - 개인정보 처리방침(한·영)에 방문자 세기 문장, `TERMS_VERSION` 올림
+    - 보안 규칙: `siteStats`는 서버 전용
+  - 완료 기준:
+    - unit `functions/src/core/siteStats.test.ts` — 한국 시간 날짜·달 경계, 세기 판단(같은 날·다른 날·다른 달·처음·잘못된 값)
+    - integration `functions/src/api/siteStats.int.test.ts` — 방문 세기, 만들기·첫 동의가 숫자를 올리고 다시 동의는 안 올림, 관리자만 통계를 읽음
+    - rules `tests/rules/server-only.test.ts` — `siteStats`
+    - unit `apps/web/src/App.test.tsx` — 방문 한 번만 부름, 관리자 통계 카드, 영어 설정에서도 관리자 화면이 한국어
+    - unit `apps/web/src/legal/legal.test.ts` — 방문자 세기 문장(두 언어), 새 판 고정
+    - e2e `apps/web/e2e/admin.spec.ts` — 방문하면 관리자 통계의 오늘 방문자가 늘어난다
+
 ## 의존 관계 요약
 
 ```
@@ -724,6 +744,7 @@ T07,T32 ─ T42 ─┬─ T43(+T10)
                └─ T44(+T29)
 T08 ─ T45 ─ T46(+T22)
 T10 ─ T47
+T22·T24·T25 ─ T48
 ```
 
 ## 범위 밖

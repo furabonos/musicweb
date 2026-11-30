@@ -93,12 +93,23 @@ export interface StatusData {
   opsLog: { at: string | null; kind: string | null; message: string | null; links: string[] }[];
 }
 
+export interface SiteStatCounts {
+  visitors: number;
+  playlists: number;
+  signups: number;
+}
 /** 관리자 화면(`/admin`, T22). 서버 `admin-overview` 응답 모양 */
 export interface AdminOverview {
   killSwitches: Record<'create' | 'ingest' | 'autoIssue', boolean>;
   savingMode: boolean;
   limits: { service: Record<string, number>; user: Record<string, number> };
   usage: { day: string; used: Record<string, number> };
+  /** 관리자 통계(SPEC 4.11a, T48). 한국 시간 날짜 */
+  stats: {
+    today: SiteStatCounts & { day: string };
+    month: SiteStatCounts & { month: string };
+    days: (SiteStatCounts & { day: string })[];
+  };
   jobs: { job: string; at: string | null; outcome: string; processed: number; failed: number }[];
   artists: {
     id: string;
@@ -179,6 +190,8 @@ export interface MusicwebApi {
   /** "YouTube에서 열기" 방식(D-006) */
   /** savingMode: 오늘 AI 비용 상한에 닿아 AI 없이 동작 중(SPEC 3.4) */
   siteConfig(): Promise<{ openLink: OpenLinkMode; savingMode?: boolean; noAi?: boolean }>;
+  /** 방문 세기(관리자 통계, T48). last: 이 브라우저가 마지막으로 센 날짜. 센 날짜를 돌려준다 */
+  visit(last: string | null): Promise<{ day: string; counted: boolean }>;
   /** 공개 현황판 수치와 운영 일지 (로그인 불필요) */
   status(): Promise<StatusData>;
   /** 내 재생목록·오늘 남은 만들기 횟수(T24). 로그인 필요 */

@@ -204,6 +204,24 @@ export async function seedStatus(
   ]);
 }
 
+/** 관리자 통계 문서(T48) 넣기: 캡처에서 그래프가 비지 않게. 키는 siteStats 문서 ID(날짜·달) */
+export async function seedSiteStats(
+  docs: Record<string, { visitors: number; playlists: number; signups: number }>,
+  host = '127.0.0.1:8080',
+) {
+  const name = (id: string) =>
+    `projects/${EMULATOR_PROJECT}/databases/(default)/documents/siteStats/${id}`;
+  await commit(
+    host,
+    Object.entries(docs).map(([id, v]) => ({
+      update: {
+        name: name(id),
+        fields: (toValue(v) as { mapValue: { fields: unknown } }).mapValue.fields,
+      },
+    })),
+  );
+}
+
 async function commit(host: string, writes: unknown[]) {
   const res = await fetch(`${base(host)}:commit`, {
     method: 'POST',

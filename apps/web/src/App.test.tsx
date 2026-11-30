@@ -1,6 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TERMS_VERSION, type MusicService, type PlayerEvents } from '@musicweb/shared';
+import { seoulDay, TERMS_VERSION, type MusicService, type PlayerEvents } from '@musicweb/shared';
 import {
   ApiError,
   type CreateResult,
@@ -87,6 +87,7 @@ function fakeApi(over: Partial<MusicwebApi> = {}, signedIn = true) {
       throw new ApiError('not-found');
     }),
     siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
+    visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
     status: vi.fn(async () => {
       throw new Error('not used');
     }),
@@ -329,6 +330,7 @@ describe('플레이어 정리', () => {
         throw new ApiError('not-found');
       },
       siteConfig: async () => ({ openLink: 'direct' as const }),
+      visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       status: async () => {
         throw new Error('not used');
       },
@@ -376,6 +378,7 @@ describe('공유 주소 /p/:id (보기 전용)', () => {
         return () => {};
       },
       siteConfig: async () => ({ openLink: 'direct' as const }),
+      visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       reportEmbedBlocked: vi.fn(async () => {}),
       ...over,
     } as unknown as MusicwebApi;
@@ -451,6 +454,7 @@ describe('현황판 /status (T21)', () => {
         return () => {};
       },
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
+      visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       status: vi.fn(status),
     } as unknown as MusicwebApi;
     render(
@@ -503,6 +507,16 @@ describe('관리자 화면 /admin (T22)', () => {
     savingMode: false,
     limits: { service: { ytUnits: 9000 }, user: { playlists: 10 } },
     usage: { day: '2026-11-23', used: { ytUnits: 1200 } },
+    stats: {
+      today: { day: '2026-11-30', visitors: 1234, playlists: 56, signups: 7 },
+      month: { month: '2026-11', visitors: 9876, playlists: 321, signups: 45 },
+      days: Array.from({ length: 30 }, (_, i) => ({
+        day: `2026-11-${String(i + 1).padStart(2, '0')}`,
+        visitors: i === 29 ? 1234 : i,
+        playlists: 0,
+        signups: i === 0 ? 3 : 0,
+      })),
+    },
     jobs: [{ job: 'ingest', at: null, outcome: 'error', processed: 5, failed: 1 }],
     artists: [
       {
@@ -526,6 +540,7 @@ describe('관리자 화면 /admin (T22)', () => {
         return () => {};
       },
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
+      visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       adminOverview: vi.fn(async () => overview),
       admin: vi.fn(async () => ({})),
       // 약관 동의 여부(T25)는 모든 화면에서 읽는다
@@ -546,48 +561,109 @@ describe('관리자 화면 /admin (T22)', () => {
         throw new ApiError('permission-denied', { reason: 'notAdmin' });
       }),
     });
-    expect((await screen.findByRole('alert')).textContent).toContain('Access denied');
-    expect(screen.queryByText('Kill switches')).toBeNull();
+    expect((await screen.findByRole('alert')).textContent).toContain('접근할 수 없습니다');
+    expect(screen.queryByText('긴급 정지')).toBeNull();
     expect(api.admin).not.toHaveBeenCalled();
   });
 
   it('로그인 전에는 서버를 부르지 않고 로그인 안내', async () => {
     const api = showAdmin({}, false);
-    expect((await screen.findByRole('alert')).textContent).toContain('Sign in with an admin');
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      '관리자 Google 계정으로 로그인',
+    );
     expect(api.adminOverview).not.toHaveBeenCalled();
   });
 
   it('긴급 정지 끄기 → 서버에 그 값만 보내고 다시 불러온다, 거부 이유는 문구로', async () => {
     const api = showAdmin({});
-    const create = await screen.findByRole('checkbox', { name: 'Making sets' });
+    const create = await screen.findByRole('checkbox', { name: '재생목록 만들기' });
     await act(async () => {
       fireEvent.click(create);
     });
     expect(api.admin).toHaveBeenCalledWith('setKillSwitch', { feature: 'create', enabled: false });
     expect(api.adminOverview).toHaveBeenCalledTimes(2);
-    expect(await screen.findByText('Saved.')).toBeTruthy();
+    expect(await screen.findByText('저장했습니다.')).toBeTruthy();
 
     (api.admin as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
       new ApiError('resource-exhausted', { reason: 'testersFull' }),
     );
-    fireEvent.change(screen.getByLabelText('Test user email'), {
+    fireEvent.change(screen.getByLabelText('테스트 사용자 이메일'), {
       target: { value: 'new@example.com' },
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+      fireEvent.click(screen.getByRole('button', { name: '추가' }));
     });
-    expect(await screen.findByText(/already 100 test users/)).toBeTruthy();
+    expect(await screen.findByText(/이미 100명입니다/)).toBeTruthy();
   });
 
   it('사용량·작업 결과·실패한 아티스트 다시 켜기·테스트 사용자 이메일', async () => {
     const api = showAdmin({});
     expect(await screen.findByText('7,800')).toBeTruthy(); // 9000 - 1200
-    expect(screen.getByText('error')).toBeTruthy();
+    expect(screen.getByText('오류')).toBeTruthy();
     expect(screen.getByText('tester@example.com')).toBeTruthy();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Re-enable' }));
+      fireEvent.click(screen.getByRole('button', { name: '다시 켜기' }));
     });
     expect(api.admin).toHaveBeenCalledWith('setArtistStatus', { id: 'a1', status: 'active' });
+  });
+
+  it('화면 언어가 영어여도 관리자 화면 글은 한국어, 위쪽 메뉴는 영어 그대로 (D-061)', async () => {
+    showAdmin({});
+    expect(await screen.findByRole('heading', { name: '방송국 조정실' })).toBeTruthy();
+    expect(screen.queryByText('Station control room')).toBeNull();
+    expect(screen.queryByText('Kill switches')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+  });
+
+  it('통계 카드: 오늘·이번 달 숫자, 30일 그래프(고른 숫자), 날짜별 표 (T48)', async () => {
+    showAdmin({});
+    const card = await screen.findByTestId('admin-stats');
+    const today = within(card).getByRole('region', { name: '오늘 (2026-11-30)' });
+    expect(within(today).getByText('1,234')).toBeTruthy();
+    expect(within(today).getByText('56')).toBeTruthy();
+    expect(within(today).getByText('7')).toBeTruthy();
+    const month = within(card).getByRole('region', { name: '이번 달 (2026-11)' });
+    expect(within(month).getByText('9,876')).toBeTruthy();
+    expect(within(month).getByText('45')).toBeTruthy();
+
+    const chart = within(card).getByRole('img', { name: '지난 30일: 방문자' });
+    expect(chart.querySelectorAll('rect')).toHaveLength(30);
+    // 가장 큰 날(1,234명)이 그래프 높이를 다 쓴다
+    expect(chart.querySelectorAll('rect')[29]?.getAttribute('height')).toBe('120');
+    fireEvent.click(within(card).getByRole('button', { name: '새 가입자' }));
+    const signups = within(card).getByRole('img', { name: '지난 30일: 새 가입자' });
+    expect(signups.querySelectorAll('rect')[0]?.textContent).toBe('2026-11-01: 3');
+    expect(signups.querySelectorAll('rect')[29]?.getAttribute('height')).toBe('0');
+    // 표는 최근 날부터
+    const rows = within(card).getAllByRole('row');
+    expect(rows).toHaveLength(31);
+    expect(rows[1]?.textContent).toBe('2026-11-301,23400');
+  });
+});
+
+describe('방문 세기 (T48)', () => {
+  it('앱을 열면 한 번 부르고 받은 날짜를 저장, 같은 날 다시 열면 부르지 않는다', async () => {
+    const seoulToday = seoulDay(new Date());
+    const api = fakeApi({ visit: vi.fn(async () => ({ day: seoulToday, counted: true })) });
+    await waitFor(() => expect(api.visit).toHaveBeenCalledWith(null));
+    await waitFor(() => expect(localStorage.getItem('tunetrail.visitDay')).toBe(seoulToday));
+    cleanup();
+    const again = fakeApi();
+    await act(async () => {});
+    expect(again.visit).not.toHaveBeenCalled();
+  });
+
+  it('어제 센 브라우저는 그 날짜를 보내고, 실패해도 화면에 안내가 없다', async () => {
+    localStorage.setItem('tunetrail.visitDay', '2000-01-01');
+    const api = fakeApi({
+      visit: vi.fn(async () => {
+        throw new Error('down');
+      }),
+    });
+    await waitFor(() => expect(api.visit).toHaveBeenCalledWith('2000-01-01'));
+    await act(async () => {});
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(localStorage.getItem('tunetrail.visitDay')).toBe('2000-01-01');
   });
 });
 
@@ -747,6 +823,7 @@ describe('자세한 이유 (T34)', () => {
   it('절약 모드면 버튼이 꺼져 있고 안내가 보인다', async () => {
     const api = fakeApi({
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const, savingMode: true })),
+      visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
     });
     await ask();
     expect(screen.getByRole('button', { name: 'More detail' }).getAttribute('aria-disabled')).toBe(
@@ -860,6 +937,7 @@ describe('내 재생목록 /me (T24)', () => {
       deleteAccount: vi.fn(async () => {}),
       // 삭제 뒤 첫 화면이 부르는 것
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
+      visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       suggest: vi.fn(async () => []),
       ...over,
     } as unknown as MusicwebApi;
@@ -1022,6 +1100,7 @@ describe('약관 화면과 하단 링크 (T25)', () => {
         return () => {};
       },
       siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
+      visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
       suggest: vi.fn(async () => []),
       status: vi.fn(() => new Promise(() => {})),
       getPlaylist: vi.fn(() => new Promise(() => {})),
