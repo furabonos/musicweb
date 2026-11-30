@@ -56,6 +56,15 @@ const CATALOG = [
   'ytJobSearchesLeft',
 ] as const;
 const AI = ['aiFreeRate', 'aiCostPerSet', 'savingModeMinutes'] as const;
+/** 목록에 없는 곡 (T41) */
+const UNLISTED = [
+  'unlistedRequestRate',
+  'unlistedViaLinkRate',
+  'unlistedViaSearchRate',
+  'songsAddedByRequests',
+  'lowInfoRemovedRate',
+  'normalRemovedRate',
+] as const;
 const GITHUB = ['autoIssues', 'approvalRate', 'hoursToFix', 'revertRate', 'ciPassRate'] as const;
 const REPO = `https://github\\.com/${GITHUB_REPO.replace('/', '\\/')}`;
 const PR_URL = new RegExp(`^${REPO}/pull/\\d+$`);
@@ -98,6 +107,7 @@ export async function readStatus(db: Firestore) {
     service: metrics(cur.get('service'), SERVICE),
     catalog: metrics(cur.get('catalog'), CATALOG),
     ai: metrics(cur.get('ai'), AI),
+    unlisted: metrics(cur.get('unlisted'), UNLISTED),
     github: github(cur.get('github')),
     opsLog: ops.docs.map((d) => ({
       at: iso(d.get('at')),

@@ -73,6 +73,7 @@ describe('readStatus', () => {
       service: {},
       catalog: {},
       ai: {},
+      unlisted: {},
       github: null,
       opsLog: [],
     });

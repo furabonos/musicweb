@@ -342,7 +342,12 @@ export async function createPlaylist(
     );
   await events.record({
     type: 'playlist_created',
-    attrs: { songs: chosen.length, usedAi, ...(rec.fromCache ? { fromCache: true } : {}) },
+    attrs: {
+      songs: chosen.length,
+      usedAi,
+      ...(rec.fromCache ? { fromCache: true } : {}),
+      ...(rec.seed.lowInfo ? { lowInfoSeed: true as const } : {}),
+    },
     outcome: 'ok',
     actorUid: uid,
   });
@@ -399,19 +404,22 @@ interface StoredPlaylist {
   state: 'draft' | 'saved';
   items: PlaylistItem[];
   include: Include;
+  /** 정보가 적은 곡이 기준 곡(T38). 현황판 뺀 곡 비율 비교(T41)에 쓴다 */
+  lowInfoSeed: boolean;
 }
 
 const NO_INCLUDE: Include = { live: false, cover: false, remix: false };
 
 function readPlaylist(snap: FirebaseFirestore.DocumentSnapshot, uid: string): StoredPlaylist {
   if (!snap.exists) throw new PlaylistError('notFound');
-  const d = snap.data() as Partial<StoredPlaylist>;
+  const d = snap.data() as Partial<StoredPlaylist> & { seed?: { lowInfo?: unknown } };
   if (d.ownerUid !== uid) throw new PlaylistError('notOwner');
   return {
     ownerUid: d.ownerUid,
     state: d.state === 'saved' ? 'saved' : 'draft',
     items: Array.isArray(d.items) ? d.items : [],
     include: d.include ?? NO_INCLUDE,
+    lowInfoSeed: d.seed?.lowInfo === true,
   };
 }
 
@@ -462,7 +470,7 @@ export async function updatePlaylist(
       if (items.length <= 1) throw new PlaylistError('lastSong');
       items.splice(input.position, 1);
       tx.update(ref, { items, updatedAt: FieldValue.serverTimestamp() });
-      return { items, include: p.include };
+      return { items, include: p.include, lowInfoSeed: p.lowInfoSeed };
     }
 
     const priv = await tx.get(privRef);
@@ -478,12 +486,15 @@ export async function updatePlaylist(
     items[input.position] = { ...next, swapped: true };
     tx.update(ref, { items, updatedAt: FieldValue.serverTimestamp() });
     tx.update(privRef, { spares });
-    return { items, include: p.include };
+    return { items, include: p.include, lowInfoSeed: p.lowInfoSeed };
   });
 
   await deps.events.record({
     type: input.action === 'remove' ? 'song_removed' : 'song_replaced',
-    attrs: { position: input.position },
+    attrs: {
+      position: input.position,
+      ...(input.action === 'remove' && result.lowInfoSeed ? { lowInfoSeed: true as const } : {}),
+    },
     outcome: 'ok',
     actorUid: uid,
   });

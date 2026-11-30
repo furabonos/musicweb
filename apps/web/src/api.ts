@@ -93,6 +93,8 @@ export interface StatusData {
   catalog: Record<string, StatusMetric>;
   /** AI 비용 (T35). 옛 응답에는 없을 수 있다 */
   ai?: Record<string, StatusMetric>;
+  /** 목록에 없는 곡 (T41). 옛 응답에는 없을 수 있다 */
+  unlisted?: Record<string, StatusMetric>;
   github:
     | { unavailable: string }
     | {

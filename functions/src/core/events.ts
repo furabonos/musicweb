@@ -110,6 +110,8 @@ export const EVENT_SCHEMAS = {
     songs: count,
     usedAi: z.boolean().optional(),
     fromCache: z.boolean().optional(),
+    // 정보가 적은 곡을 기준 곡으로 만들었다(T41: 뺀 곡 비율 비교). 보통 곡이면 없음
+    lowInfoSeed: z.literal(true).optional(),
   }),
   song_linked: z.strictObject({
     kind: z.enum(['official_audio', 'mv', 'live', 'cover', 'remix', 'other']),
@@ -133,7 +135,8 @@ export const EVENT_SCHEMAS = {
       'quota',
     ]),
   }),
-  song_removed: z.strictObject({ position: count }),
+  // lowInfoSeed: 정보가 적은 곡을 기준 곡으로 만든 재생목록에서 뺐다(T41)
+  song_removed: z.strictObject({ position: count, lowInfoSeed: z.literal(true).optional() }),
   song_replaced: z.strictObject({ position: count }),
   external_call: z.strictObject({
     target: z.enum(EXTERNAL_TARGETS),
