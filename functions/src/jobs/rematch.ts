@@ -4,7 +4,6 @@ import { SourceUnavailableError } from '../adapters/music-http.js';
 import type { RecordingCandidate } from '../adapters/musicbrainz.js';
 import { BudgetExceededError } from '../core/budget.js';
 import { songKey } from '../core/catalog.js';
-import { pacificDay } from '../core/day.js';
 import type { EventSink } from '../core/events.js';
 import { errName, isOutage } from '../core/jobErrors.js';
 import { exactRecording } from '../core/linkInput.js';
@@ -14,7 +13,8 @@ import { assertEnabled, KillSwitchError, type ServiceCounter } from '../core/run
 /**
  * 밤 다시 대조 (SPEC 4.4 "매일 밤 추가 작업" 4, T39, D-065).
  *
- * - 대상: 정보가 적은 곡(`lowInfo`)의 사용자가 확인한 이름(`private/label`). 오늘 이미 시도한 것·그만 찾기로 한 것은 건너뛴다.
+ * - 대상: 정보가 적은 곡(`lowInfo`)의 사용자가 확인한 이름(`private/label`). 다음 대조 시각(`nextMatchAt`)이 지난 것을
+ *   오래된 순으로 하룻밤 상한만큼(곡이 많아도 모두 차례가 온다). 시도하면 다음 날로 미루고, 그만두면 시각을 지워 빠진다.
  * - MusicBrainz에서 제목·아티스트가 모두 같은 녹음을 찾는다(주소로 넣기와 같은 기준).
  * - 찾으면 보통 곡이 된다: 곡 문서 `songs/{MBID}`(없으면 MusicBrainz 값으로 만듦)로 연결을 옮기고,
  *   정보가 적은 곡 문서에는 `mergedInto`만 남긴다(이 곡을 기준 곡으로 쓴 재생목록이 새 곡을 보여 주게).
@@ -27,7 +27,7 @@ export const REMATCH_LIMITS = {
   maxSongs: 50,
   /** 처음 넣은 뒤 이 날수 동안 못 찾으면 그만 */
   giveUpDays: 30,
-  /** 한 번에 살펴볼 정보가 적은 곡 수(오늘 시도한 것을 거르고 남는 것에서 maxSongs) */
+  /** 다음 대조 시각이 없는 옛 문서(T39 전에 넣은 곡)를 채우려고 살펴볼 정보가 적은 곡 수 */
   scan: 300,
 };
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -59,7 +59,6 @@ export async function runRematch(deps: RematchDeps): Promise<RematchSummary> {
   const L = { ...REMATCH_LIMITS, ...deps.limits };
   const now = (deps.now ?? (() => new Date()))();
   const clock = deps.clock ?? Date.now;
-  const today = pacificDay(now);
   const summary: RematchSummary = { stoppedBy: null, tried: 0, found: 0, gaveUp: 0, failed: 0 };
 
   try {
@@ -75,17 +74,19 @@ export async function runRematch(deps: RematchDeps): Promise<RematchSummary> {
   }
   await events.record({ type: 'job_started', attrs: { job: 'rematch' }, outcome: 'ok' });
 
-  const songs = await db.collection('songs').where('lowInfo', '==', true).limit(L.scan).get();
-  const due: { id: string; label: FirebaseFirestore.DocumentSnapshot }[] = [];
-  for (const song of songs.docs) {
-    if (due.length >= L.maxSongs) break;
-    const label = await song.ref.collection('private').doc('label').get();
-    if (!label.exists || label.get('gaveUp') === true) continue;
-    const tried = toDate(label.get('lastMatchTryAt'));
-    // 넣을 때 이미 한 번 찾았다: 같은 날에는 다시 묻지 않는다
-    if (tried && pacificDay(tried) === today) continue;
-    due.push({ id: song.id, label });
-  }
+  await backfillNextMatch(db, L.scan, now);
+  const due = (
+    await db
+      .collectionGroup('private')
+      .where('nextMatchAt', '<=', Timestamp.fromDate(now))
+      .orderBy('nextMatchAt')
+      .limit(L.maxSongs)
+      .get()
+  ).docs.flatMap((label) => {
+    const song = label.ref.parent.parent;
+    return label.id === 'label' && song?.path.startsWith('songs/') ? [{ id: song.id, label }] : [];
+  });
+  const tomorrow = Timestamp.fromMillis(now.getTime() + DAY_MS);
 
   for (const { id, label } of due) {
     if (deps.deadlineMs !== undefined && clock() >= deps.deadlineMs) {
@@ -95,7 +96,11 @@ export async function runRematch(deps: RematchDeps): Promise<RematchSummary> {
     const firstSeen = toDate(label.get('firstSeenAt')) ?? now;
     if (now.getTime() - firstSeen.getTime() >= L.giveUpDays * DAY_MS) {
       summary.gaveUp++;
-      await label.ref.update({ gaveUp: true, lastMatchTryAt: Timestamp.fromDate(now) });
+      await label.ref.update({
+        gaveUp: true,
+        lastMatchTryAt: Timestamp.fromDate(now),
+        nextMatchAt: FieldValue.delete(),
+      });
       continue;
     }
     const names = {
@@ -109,7 +114,7 @@ export async function runRematch(deps: RematchDeps): Promise<RematchSummary> {
           ? exactRecording(await deps.mb.searchRecordings(names.artist, names.title, 5), names)
           : null;
       if (!found) {
-        await label.ref.update({ lastMatchTryAt: Timestamp.fromDate(now) });
+        await label.ref.update({ lastMatchTryAt: Timestamp.fromDate(now), nextMatchAt: tomorrow });
         continue;
       }
       await promote(db, id, found, now);
@@ -172,8 +177,9 @@ export async function runRematch(deps: RematchDeps): Promise<RematchSummary> {
 async function promote(db: Firestore, lowId: string, found: RecordingCandidate, now: Date) {
   const lowRef = db.doc(`songs/${lowId}`);
   const target = db.doc(`songs/${found.mbid}`);
-  const links = await lowRef.collection('links').get();
   await db.runTransaction(async (tx) => {
+    // 연결 목록도 트랜잭션 안에서 읽는다(그 사이 더해진 연결을 놓치지 않게)
+    const links = await tx.get(lowRef.collection('links'));
     const exists = (await tx.get(target)).exists;
     const vecRef = found.artistMbid ? db.doc(`artistVectors/${found.artistMbid}`) : null;
     const vecExists = vecRef ? (await tx.get(vecRef)).exists : true;
@@ -193,7 +199,10 @@ async function promote(db: Firestore, lowId: string, found: RecordingCandidate, 
         updatedAt: FieldValue.serverTimestamp(),
       });
     links.docs.forEach((l, i) => {
-      if (!taken[i]?.exists) tx.set(target.collection('links').doc(l.id), l.data());
+      // 채널 수집 시각은 정보가 적은 곡 연결에만 둔다(SPEC 데이터 모델)
+      const data = l.data();
+      delete data.channelCollectedAt;
+      if (!taken[i]?.exists) tx.set(target.collection('links').doc(l.id), data);
       tx.delete(l.ref);
     });
     tx.delete(lowRef.collection('private').doc('label'));
@@ -218,4 +227,24 @@ async function promote(db: Firestore, lowId: string, found: RecordingCandidate, 
       );
     }
   });
+}
+
+/**
+ * 다음 대조 시각이 없는 확인 이름 문서를 채운다(T39 전에 넣은 정보가 적은 곡). 그만둔 것은 두지 않는다.
+ * 처음 넣은 시각으로 채워 오래된 것부터 차례가 온다
+ */
+async function backfillNextMatch(db: Firestore, scan: number, now: Date) {
+  const songs = await db.collection('songs').where('lowInfo', '==', true).limit(scan).get();
+  for (const song of songs.docs) {
+    const label = await song.ref.collection('private').doc('label').get();
+    if (!label.exists || label.get('gaveUp') === true || label.get('nextMatchAt') !== undefined)
+      continue;
+    const first = label.get('firstSeenAt') as unknown;
+    await label.ref.update({
+      nextMatchAt: first instanceof Timestamp ? first : Timestamp.fromDate(now),
+      ...(label.get('nextChannelAt') === undefined
+        ? { nextChannelAt: first instanceof Timestamp ? first : Timestamp.fromDate(now) }
+        : {}),
+    });
+  }
 }

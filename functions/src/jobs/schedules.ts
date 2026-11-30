@@ -327,10 +327,6 @@ async function ingestJudge(
 }
 
 /**
- * 실패한 이름 다시 찾기 (T43, D-056). 02:45, 수집(03:00) 앞: 찾은 아티스트가 그날 밤 대기열에서 옮겨진다.
- * 인스턴스 1개: 음악 데이터 초당 1회 줄(D-024).
- */
-/**
  * 정보가 적은 곡 다시 대조 (T39, D-065). 02:10, 정리 뒤·채널 수집 앞. 음악 데이터만 쓴다(초당 1회, 인스턴스 1개).
  */
 export const rematchNightly = onSchedule(
@@ -390,6 +386,10 @@ export const channelCollectNightly = onSchedule(
   },
 );
 
+/**
+ * 실패한 이름 다시 찾기 (T43, D-056). 02:45, 수집(03:00) 앞: 찾은 아티스트가 그날 밤 대기열에서 옮겨진다.
+ * 인스턴스 1개: 음악 데이터 초당 1회 줄(D-024).
+ */
 export const retryFailedSeedsNightly = onSchedule(
   {
     schedule: 'every day 02:45',

@@ -79,6 +79,14 @@ async function lowInfo(id: string, channelId: string, collectedDaysAgo?: number)
   const ref = db.doc(`songs/${id}`);
   await ref.set({ mbid: null, artist: '', title: '', lowInfo: true, source: 'user_link' });
   await ref
+    .collection('private')
+    .doc('label')
+    .set({
+      artist: 'Someone',
+      title: 'Something',
+      nextChannelAt: Timestamp.fromMillis(NOW.getTime() - (collectedDaysAgo ?? 10) * DAY_MS),
+    });
+  await ref
     .collection('links')
     .doc(`v-${id}`)
     .set({
@@ -141,9 +149,12 @@ describe('runChannelCollect', () => {
     for (const id of ['li-1', 'li-2']) {
       const at = (await db.doc(`songs/${id}/links/v-${id}`).get()).get('channelCollectedAt');
       expect((at as Timestamp).toMillis()).toBe(NOW.getTime());
+      const next = (await db.doc(`songs/${id}/private/label`).get()).get('nextChannelAt');
+      expect((next as Timestamp).toMillis()).toBe(NOW.getTime() + DAY_MS);
     }
 
-    // 다음 날: 지난 수집 뒤에 올라온 영상이 없으면 영상·음악 데이터를 묻지 않는다
+    // 다음 날: 같은 채널에 정보가 적은 곡이 새로 들어와도(수집 시각 없음) 지난 수집 뒤 새 영상이 없으면 묻지 않는다
+    await lowInfo('li-3', CH, 0);
     const again = world();
     await run(again, {}, new Date(NOW.getTime() + DAY_MS));
     expect(again.calls.some((c) => c.startsWith('videos:') || c.startsWith('mb:'))).toBe(false);
@@ -171,6 +182,50 @@ describe('runChannelCollect', () => {
     expect(await run(limited)).toMatchObject({ stoppedBy: 'limit', channels: 0 });
     expect(
       (await db.doc('songs/li-1/links/v-li-1').get()).get('channelCollectedAt'),
+    ).toBeUndefined();
+  });
+
+  it('채널당 영상 상한, 곡 목록 곡이지만 공식 영상이 아니면 연결하지 않음, 영상 하나가 실패해도 그 채널을 마친다', async () => {
+    await lowInfo('li-1', CH);
+    // 곡 목록에 이미 있는 곡(공식 채널은 다른 곳): 이 채널 영상은 공식이 아니라 연결하지 않는다
+    await db.doc('songs/known').set({
+      mbid: 'known',
+      artist: 'Radiohead',
+      title: 'Karma Police',
+      key: 'radiohead|karma police',
+      artistMbid: null,
+    });
+    const w = world();
+    const capped = await run(w, { limits: { perChannel: 1 } });
+    expect(w.calls.find((c) => c.startsWith('videos:'))).toBe('videos:vKarma00001');
+    expect(capped).toMatchObject({ channels: 1, videosChecked: 1, added: 0 });
+    expect((await db.collection('songs/known/links').get()).size).toBe(0);
+
+    await clearFirestore();
+    await lowInfo('li-1', CH);
+    const broken = world();
+    let n = 0;
+    broken.mb.searchRecordings = async () => {
+      n++;
+      if (n === 1) throw new Error('unexpected');
+      return [];
+    };
+    const r = await run(broken);
+    // 문서를 비웠으니 vLinked0001도 새 영상: 음악 분류·재생 가능한 3개를 보고 첫 번째만 실패
+    expect(r).toMatchObject({ stoppedBy: null, channels: 1, videosChecked: 3, failed: 1 });
+    expect(
+      (await db.doc('songs/li-1/links/v-li-1').get()).get('channelCollectedAt'),
+    ).toBeInstanceOf(Timestamp);
+  });
+
+  it('연결이 모두 없어진 정보가 적은 곡은 대상에서 빠진다', async () => {
+    await lowInfo('li-gone', CH);
+    await db.doc('songs/li-gone/links/v-li-gone').update({ status: 'gone' });
+    const w = world();
+    expect(await run(w)).toMatchObject({ channels: 0 });
+    expect(w.calls).toEqual([]);
+    expect(
+      (await db.doc('songs/li-gone/private/label').get()).get('nextChannelAt'),
     ).toBeUndefined();
   });
 });

@@ -38,7 +38,7 @@ function mb(opts: { failWith?: Error } = {}) {
 async function lowInfo(
   id: string,
   label: { artist: string; title: string },
-  opts: { firstSeenDaysAgo?: number; triedDaysAgo?: number } = {},
+  opts: { firstSeenDaysAgo?: number; triedDaysAgo?: number; dueInDays?: number | null } = {},
 ) {
   const ref = db.doc(`songs/${id}`);
   await ref.set({
@@ -72,6 +72,10 @@ async function lowInfo(
       ...label,
       firstSeenAt: Timestamp.fromMillis(NOW.getTime() - (opts.firstSeenDaysAgo ?? 2) * DAY_MS),
       lastMatchTryAt: Timestamp.fromMillis(NOW.getTime() - (opts.triedDaysAgo ?? 1) * DAY_MS),
+      // 다음 대조 시각(기본: 하루 전이라 오늘 차례). null이면 필드 없음(T39 전 문서)
+      ...(opts.dueInDays === null
+        ? {}
+        : { nextMatchAt: Timestamp.fromMillis(NOW.getTime() + (opts.dueInDays ?? -1) * DAY_MS) }),
     });
 }
 
@@ -130,13 +134,15 @@ describe('runRematch', () => {
   it('못 찾으면 시도 시각만, 30일 지나면 묻지 않고 그만, 오늘 시도한 것·그만둔 것은 건너뜀', async () => {
     await lowInfo('li-miss', { artist: 'Nobody Knows', title: 'Secret' });
     await lowInfo('li-old', { artist: 'Old Name', title: 'Old Song' }, { firstSeenDaysAgo: 31 });
-    await lowInfo('li-today', { artist: 'Radiohead', title: 'Karma Police' }, { triedDaysAgo: 0 });
+    await lowInfo('li-today', { artist: 'Radiohead', title: 'Karma Police' }, { dueInDays: 0.5 });
     const m = mb();
     const summary = await run(m.port).run;
     expect(summary).toMatchObject({ tried: 1, found: 0, gaveUp: 1 });
     expect(m.calls).toEqual(['Nobody Knows|Secret']);
     const miss = (await db.doc('songs/li-miss/private/label').get()).data();
     expect((miss?.lastMatchTryAt as Timestamp).toMillis()).toBe(NOW.getTime());
+    expect((miss?.nextMatchAt as Timestamp).toMillis()).toBe(NOW.getTime() + DAY_MS);
+    expect((await db.doc('songs/li-old/private/label').get()).get('nextMatchAt')).toBeUndefined();
     expect((await db.doc('songs/li-miss').get()).get('lowInfo')).toBe(true);
     expect((await db.doc('songs/li-old/private/label').get()).get('gaveUp')).toBe(true);
 
@@ -169,5 +175,55 @@ describe('runRematch', () => {
     expect((await db.doc('songs/li-a').get()).get('lowInfo')).toBe(true);
     const log = await db.collection('opsLog').get();
     expect(log.docs.map((d) => String(d.get('message'))).join(' ')).not.toMatch(/Radiohead|Karma/);
+  });
+
+  it('곡이 하룻밤 상한보다 많아도 오래된 순으로 돌아가며 모두 차례가 온다, 다음 대조 시각이 없는 옛 문서도 채운다', async () => {
+    for (let i = 0; i < 5; i++)
+      await lowInfo(`li-${i}`, { artist: `Nobody ${i}`, title: 'Song' }, { dueInDays: -5 + i });
+    await lowInfo(
+      'li-legacy',
+      { artist: 'Nobody legacy', title: 'Song' },
+      { dueInDays: null, firstSeenDaysAgo: 10 },
+    );
+    const seen: string[] = [];
+    for (let night = 0; night < 3; night++) {
+      const m = mb();
+      const ev = memoryEvents();
+      await runRematch({
+        db,
+        events: ev.sink,
+        mb: m.port,
+        now: () => new Date(NOW.getTime() + night * DAY_MS),
+        limits: { maxSongs: 2 },
+      });
+      seen.push(...m.calls);
+    }
+    // 첫 밤: 옛 문서(처음 넣은 10일 전)와 가장 오래된 것, 그다음 밤들에 나머지
+    expect(seen.slice(0, 2)).toEqual(['Nobody legacy|Song', 'Nobody 0|Song']);
+    expect(new Set(seen)).toEqual(
+      new Set(['legacy', '0', '1', '2', '3', '4'].map((n) => `Nobody ${n}|Song`)),
+    );
+  });
+
+  it('대상 곡이 이미 있으면 곡 정보를 덮지 않고, 그 곡에 같은 영상이 있으면 옮기지 않고 지우며, 숫자 묶음 문서가 있으면 computedAt을 그대로 둔다', async () => {
+    if (!KARMA) throw new Error('fixture');
+    await lowInfo('li-dup', { artist: 'Radiohead', title: 'Karma Police' });
+    await db
+      .doc(`songs/${KARMA.mbid}`)
+      .set({ mbid: KARMA.mbid, artist: 'Radiohead', title: 'Karma Police', source: 'ingest' });
+    await db
+      .doc(`songs/${KARMA.mbid}/links/v-li-dup`)
+      .set({ videoId: 'v-li-dup', status: 'blocked' });
+    const computed = Timestamp.fromMillis(NOW.getTime() - DAY_MS);
+    await db.doc(`artistVectors/${RADIOHEAD}`).set({ computedAt: computed });
+    await run(mb().port).run;
+    expect((await db.doc(`songs/${KARMA.mbid}`).get()).get('source')).toBe('ingest');
+    expect((await db.doc(`songs/${KARMA.mbid}/links/v-li-dup`).get()).get('status')).toBe(
+      'blocked',
+    );
+    expect((await db.collection('songs/li-dup/links').get()).size).toBe(0);
+    const vec = (await db.doc(`artistVectors/${RADIOHEAD}`).get()).data();
+    expect((vec?.computedAt as Timestamp).toMillis()).toBe(computed.toMillis());
+    expect(vec?.songsChangedAt).toBeInstanceOf(Timestamp);
   });
 });

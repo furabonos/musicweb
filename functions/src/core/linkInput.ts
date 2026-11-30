@@ -273,6 +273,16 @@ export async function placeByNames(
   const batch = db.batch();
   // 이미 있는 곡이면 곡 정보는 그대로 둔다(수집·조회가 쓴 값을 이 경로가 덮지 않게)
   const exists = (await ref.get()).exists;
+  if (!exists && found.artistMbid) {
+    // 새 곡: 미리 계산에 "다시 계산 필요"를 알린다. 문서가 없으면 computedAt null로 맨 앞 차례(수집과 같은 방식)
+    const vec = db.doc(`artistVectors/${found.artistMbid}`);
+    const vecExists = (await vec.get()).exists;
+    batch.set(
+      vec,
+      { songsChangedAt: FieldValue.serverTimestamp(), ...(vecExists ? {} : { computedAt: null }) },
+      { merge: true },
+    );
+  }
   if (!exists)
     batch.set(ref, {
       mbid: found.mbid,
@@ -359,6 +369,8 @@ export async function addFromLink(
       releaseYear: null,
       lowInfo: true,
       source: 'user_link',
+      // 예전에 다시 대조로 합쳐졌던 같은 영상이 다시 정보가 적은 곡이 되면 옛 합친 곳을 지운다
+      mergedInto: FieldValue.delete(),
       updatedAt: FieldValue.serverTimestamp(),
     },
     { merge: true },
@@ -371,6 +383,9 @@ export async function addFromLink(
       title: title.slice(0, 200),
       firstSeenAt: Timestamp.fromDate(now),
       lastMatchTryAt: Timestamp.fromDate(now),
+      // 밤 다시 대조(T39): 방금 찾아봤으니 내일부터. 채널 수집은 바로 다음 밤
+      nextMatchAt: Timestamp.fromMillis(now.getTime() + 24 * 60 * 60 * 1000),
+      nextChannelAt: Timestamp.fromDate(now),
     },
     { merge: true },
   );

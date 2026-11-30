@@ -586,7 +586,7 @@
     - `jobs/rematch.ts`: `lowInfo` 곡을 확인 이름으로 MusicBrainz 재조회 → 찾으면 보통 곡 + 숫자 묶음, 30일 못 찾으면 중단
     - `jobs/channelCollect.ts`: 정보가 적은 곡이 들어온 채널의 업로드 목록에서 음악 분류 영상 수집(하룻밤 채널 50개·채널당 50개). 같은 채널 곡은 연결 문서의 `channelId`로 찾으므로 모음 문서는 없다(D-064)
   - 완료 기준:
-    - integration `functions/src/jobs/rematch.int.test.ts` — 찾으면 `lowInfo=false`·mbid·태그 채움, 30일 지나면 더 조회 안 함
+    - integration `functions/src/jobs/rematch.int.test.ts` — 찾으면 MBID 곡 문서로 합침(`mergedInto`, 태그·숫자 묶음은 미리 계산이 채우도록 다시 계산 표시, D-065), 30일 지나면 더 조회 안 함, 곡이 상한보다 많아도 돌아가며 차례가 옴
     - integration `functions/src/jobs/channelCollect.int.test.ts` — 상한 지킴, 음악 분류가 아니면 건너뜀, 긴급 정지면 호출 0건, 단위 사용량 기대값
     - integration `channelCollect.int.test.ts` — 수집한 연결도 30일 규칙(재확인·정리) 대상인 `links`에만 있다
 
