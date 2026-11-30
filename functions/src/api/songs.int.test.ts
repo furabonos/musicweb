@@ -197,6 +197,19 @@ describe('YouTube 주소로 기준 곡 (T36, SPEC 4.4, D-041)', () => {
       songId: FAKE_FOUND_MBID,
       lowInfo: false,
     });
+    // 현황판 "요청으로 새로 추가된 곡"(T41): 새로 만들었을 때만 표시
+    const seeded = async () =>
+      (await db.collection('events').where('type', '==', 'seed_unlisted').get()).docs
+        .map((d) => d.get('attrs') as Record<string, unknown>)
+        .filter((a) => a.result === 'musicbrainz');
+    expect(await seeded()).toEqual([{ path: 'link', result: 'musicbrainz', newSong: true }]);
+    // MusicBrainz로 찾은 곡이 이미 곡 목록에 있으면(이름 키로는 안 잡히는 경우) 새 곡이 아니다
+    await db.doc(`songs/${FAKE_FOUND_MBID}`).update({ key: 'other|key' });
+    await db.doc(`songs/${FAKE_FOUND_MBID}/links/fakeMusic03`).delete();
+    await db.doc('linkChecks/fakeMusic03').delete();
+    expect((await check('fakeMusic03', token)).result).toMatchObject({ status: 'confirm' });
+    await add('fakeMusic03', 'Real Artist', 'Real Song', token);
+    expect(await seeded()).toContainEqual({ path: 'link', result: 'musicbrainz' });
   });
 
   it('못 찾으면 정보가 적은 곡: 공개 곡 문서에는 이름이 없고 확인 이름은 비공개 문서에만', async () => {

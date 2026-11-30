@@ -133,10 +133,11 @@ async function seedEvent(
   events: EventSink,
   uid: string,
   result: 'known' | 'not_music' | 'catalog' | 'musicbrainz' | 'low_info' | 'not_found',
+  newSong = false,
 ) {
   await events.record({
     type: 'seed_unlisted',
-    attrs: { path: 'link', result },
+    attrs: { path: 'link', result, ...(newSong ? { newSong: true as const } : {}) },
     outcome: result === 'not_music' ? 'rejected' : 'ok',
     actorUid: uid,
   });
@@ -241,7 +242,13 @@ export async function placeByNames(
   video: LinkVideo,
   names: { artist: string; title: string },
   opts: { linkedBy: 'user_link' | 'channel'; source: 'user_link' | 'channel'; now: Date },
-): Promise<{ songId: string; via: 'catalog' | 'musicbrainz'; linked: boolean } | null> {
+): Promise<{
+  songId: string;
+  via: 'catalog' | 'musicbrainz';
+  linked: boolean;
+  /** 곡 목록에 없던 곡을 새로 만들었다 */
+  created: boolean;
+} | null> {
   const { db } = ports;
   const { artist, title } = names;
   if (!artist || !title) return null;
@@ -260,7 +267,7 @@ export async function placeByNames(
     });
     const linked = !c.excluded && (c.kind === 'official_audio' || c.kind === 'official_mv');
     if (linked) await inCatalog.ref.collection('links').doc(video.videoId).set(linkDoc(c.kind));
-    return { songId: inCatalog.id, via: 'catalog', linked };
+    return { songId: inCatalog.id, via: 'catalog', linked, created: false };
   }
   const found = exactRecording(await ports.mbSearch(artist, title, 5), names);
   if (!found) return null;
@@ -298,7 +305,7 @@ export async function placeByNames(
   // 곡 연결 규칙이 빼는 영상은 연결하지 않는다. 곡은 기준 곡으로 쓸 수 있다
   if (!c.excluded) batch.set(ref.collection('links').doc(video.videoId), linkDoc(c.kind));
   await batch.commit();
-  return { songId: found.mbid, via: 'musicbrainz', linked: !c.excluded };
+  return { songId: found.mbid, via: 'musicbrainz', linked: !c.excluded, created: !exists };
 }
 
 export async function addFromLink(
@@ -342,7 +349,12 @@ export async function addFromLink(
     { linkedBy: 'user_link', source: 'user_link', now },
   );
   if (placed) {
-    await seedEvent(ports.events, uid, placed.via === 'catalog' ? 'catalog' : 'musicbrainz');
+    await seedEvent(
+      ports.events,
+      uid,
+      placed.via === 'catalog' ? 'catalog' : 'musicbrainz',
+      placed.created,
+    );
     return { songId: placed.songId, lowInfo: false };
   }
 
@@ -390,6 +402,7 @@ export async function addFromLink(
     { merge: true },
   );
   await batch.commit();
-  await seedEvent(ports.events, uid, 'low_info');
+  // 같은 영상의 정보가 적은 곡은 이미 연결이 있으면 위에서 "아는 영상"으로 끝나므로 여기는 새 곡이다
+  await seedEvent(ports.events, uid, 'low_info', true);
   return { songId, lowInfo: true };
 }

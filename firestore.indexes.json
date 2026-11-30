@@ -355,15 +355,41 @@
       ]
     },
     {
-      "collectionGroup": "songs",
+      "collectionGroup": "events",
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "source",
+          "fieldPath": "type",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "updatedAt",
+          "fieldPath": "attrs.lowInfoSeed",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "at",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "attrs.songs",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "events",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "type",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "attrs.newSong",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "at",
           "order": "ASCENDING"
         }
       ]

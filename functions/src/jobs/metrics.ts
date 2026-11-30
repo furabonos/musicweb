@@ -44,11 +44,11 @@ export interface EventCounts {
   createdWithoutAi: number;
   /** AI 호출 비용 합 (microUSD) */
   aiCostMicroUsd: number;
-  /** 목록에 없는 곡 (T41) — 이름 요청 중 곡 목록·음악 데이터 어디에도 없던 것(seed_not_found) */
+  /** 목록에 없는 곡 (T41) — 만든 재생목록 수(곡 고르기·주소 포함) */
+  setsMade: number;
+  /** 이름 요청이 다시 읽기까지 끝내 곡을 못 찾음(요청당 한 번) */
   seedNotFound: number;
-  /** 주소 입력 중 곡이 정해진 것(이미 아는 영상·곡 목록 이름·MusicBrainz·정보가 적은 곡·못 찾음) */
-  linkInputs: number;
-  /** 그중 곡 목록에 없던 곡(MusicBrainz로 새로 찾음·정보가 적은 곡·못 찾음) */
+  /** 주소로 넣었는데 곡 목록에 없던 곡(MusicBrainz로 찾음·정보가 적은 곡). 그 뒤 재생목록을 만든다 */
   linkUnlisted: number;
   /** 이름 검색(YouTube에서 찾아보기)을 실제로 한 횟수(결과 있음·없음) */
   searchesUsed: number;
@@ -119,9 +119,8 @@ export function aiMetrics(
 export function unlistedMetrics(
   c: Pick<
     EventCounts,
-    | 'parsed'
+    | 'setsMade'
     | 'seedNotFound'
-    | 'linkInputs'
     | 'linkUnlisted'
     | 'searchesUsed'
     | 'removed'
@@ -142,16 +141,16 @@ export function unlistedMetrics(
   const unlisted = c.seedNotFound + c.linkUnlisted;
   return {
     unlistedRequestRate: {
-      value: ratio(unlisted, c.parsed + c.linkInputs),
+      value: ratio(unlisted, c.setsMade + c.seedNotFound),
       unit: 'rate',
       method:
-        'Requests whose song was not in our song list (names not found anywhere, plus pasted links to songs we did not have) divided by understood requests plus pasted links, in the last 24 hours.',
+        'Requests whose song was not in our song list (names not found anywhere after all retries, plus pasted links or search picks for songs we did not have) divided by sets made plus names not found, in the last 24 hours. A name not found that is then picked from YouTube search counts twice.',
     },
     unlistedViaLinkRate: {
       value: ratio(c.linkUnlisted, unlisted),
       unit: 'rate',
       method:
-        'Of those requests, the share that came as a pasted YouTube link (a link retried after a not-found answer counts again).',
+        'Of those requests, the share added by a YouTube link (pasted, or picked from YouTube search).',
     },
     unlistedViaSearchRate: {
       value: ratio(c.searchesUsed, unlisted),
@@ -163,7 +162,7 @@ export function unlistedMetrics(
       value: c.songsFromRequests,
       unit: 'count',
       method:
-        'New songs added to the song list from pasted links or YouTube search picks in the last 24 hours (songs already in the list are not counted).',
+        'New songs created in the song list from pasted links or YouTube search picks in the last 24 hours (songs already in the list are not counted).',
     },
     lowInfoRemovedRate: {
       value: ratio(c.lowInfoRemoved, c.lowInfoShown),
@@ -295,9 +294,8 @@ export function catalogMetrics(i: {
   };
 }
 
-/** 주소 입력 결과 중 곡이 정해진 것(재생 불가 not_music은 곡을 모르므로 뺀다)과 그중 곡 목록에 없던 것 */
-const LINK_UNLISTED = ['musicbrainz', 'low_info', 'not_found'] as const;
-const LINK_RESOLVED = ['known', 'catalog', ...LINK_UNLISTED] as const;
+/** 주소로 넣어 곡이 정해졌는데 곡 목록에 없던 것(이름을 못 찾아 다시 묻는 not_found는 곡이 정해지지 않아 뺀다) */
+const LINK_UNLISTED = ['musicbrainz', 'low_info'] as const;
 
 type BaselineFile = { suites: { recommend?: { score: number; measuredAt: string } } };
 
@@ -315,7 +313,7 @@ export async function gatherEventCounts(db: Firestore, now: Date): Promise<Event
       .where('attrs.step', '==', name)
       .where('at', '>=', since);
 
-  const unlistedEvents = (path: 'link' | 'search', results: string[]) =>
+  const unlistedEvents = (path: 'link' | 'search' | 'name', results: string[]) =>
     events
       .where('type', '==', 'seed_unlisted')
       .where('attrs.path', '==', path)
@@ -339,8 +337,8 @@ export async function gatherEventCounts(db: Firestore, now: Date): Promise<Event
     createdWithAi,
     createdWithoutAi,
     aiCostMicroUsd,
+    setsMade,
     seedNotFound,
-    linkInputs,
     linkUnlisted,
     searchesUsed,
     lowInfoShown,
@@ -375,13 +373,8 @@ export async function gatherEventCounts(db: Firestore, now: Date): Promise<Event
         .where('at', '>=', since),
       'attrs.costMicroUsd',
     ),
-    count(
-      events
-        .where('type', '==', 'request_parse_failed')
-        .where('attrs.reason', '==', 'seed_not_found')
-        .where('at', '>=', since),
-    ),
-    count(unlistedEvents('link', [...LINK_RESOLVED])),
+    count(recent('playlist_created')),
+    count(unlistedEvents('name', ['not_found'])),
     count(unlistedEvents('link', [...LINK_UNLISTED])),
     count(unlistedEvents('search', ['results', 'none'])),
     sum(
@@ -398,7 +391,10 @@ export async function gatherEventCounts(db: Firestore, now: Date): Promise<Event
         .where('at', '>=', since),
     ),
     count(
-      db.collection('songs').where('source', '==', 'user_link').where('updatedAt', '>=', since),
+      events
+        .where('type', '==', 'seed_unlisted')
+        .where('attrs.newSong', '==', true)
+        .where('at', '>=', since),
     ),
   ]);
   return {
@@ -412,8 +408,8 @@ export async function gatherEventCounts(db: Firestore, now: Date): Promise<Event
     createdWithAi,
     createdWithoutAi,
     aiCostMicroUsd,
+    setsMade,
     seedNotFound,
-    linkInputs,
     linkUnlisted,
     searchesUsed,
     lowInfoShown,

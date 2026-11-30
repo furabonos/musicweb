@@ -45,6 +45,8 @@ test.beforeEach(async () => {
           unit: 'rate',
           method: 'Requests for songs not in our list divided by all requests.',
         },
+        unlistedViaLinkRate: { value: 0.6, unit: 'rate', method: 'Share added by link.' },
+        unlistedViaSearchRate: { value: 0.4, unit: 'rate', method: 'Share found by search.' },
         songsAddedByRequests: { value: 3, unit: 'count', method: 'New songs from links.' },
         lowInfoRemovedRate: { value: 0.2, unit: 'rate', method: 'Removed in little-info sets.' },
         normalRemovedRate: { value: null, unit: 'rate', method: 'Removed in other sets.' },
@@ -114,6 +116,8 @@ test('로그아웃 상태로 /status — 수치·계산 방법·갱신 시각·�
   await expect(metric('unlistedRequestRate')).toContainText(
     'Requests for songs not in our list divided by all requests.',
   );
+  await expect(metric('unlistedViaLinkRate')).toContainText('60%');
+  await expect(metric('unlistedViaSearchRate')).toContainText('40%');
   await expect(metric('songsAddedByRequests')).toContainText('3');
   await expect(metric('lowInfoRemovedRate')).toContainText('20%');
   await expect(metric('normalRemovedRate')).toContainText('No data yet');

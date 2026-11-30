@@ -20,8 +20,8 @@ const counts: EventCounts = {
   createdWithAi: 3,
   createdWithoutAi: 9,
   aiCostMicroUsd: 25_000,
+  setsMade: 50,
   seedNotFound: 6,
-  linkInputs: 10,
   linkUnlisted: 4,
   searchesUsed: 3,
   lowInfoShown: 40,
@@ -237,8 +237,8 @@ describe('unlistedMetrics — 목록에 없는 곡 (T41, SPEC 4.10)', () => {
   const m = unlistedMetrics(counts);
 
   it('네 지표가 손 계산과 같다', () => {
-    // 목록에 없던 요청 = (못 찾은 이름 6 + 목록에 없던 주소 4) / (해석된 요청 45 + 주소 10) = 10/55
-    expect(m.unlistedRequestRate.value).toBe(0.182);
+    // 목록에 없던 요청 = (끝내 못 찾은 이름 6 + 목록에 없던 주소 4) / (만든 재생목록 50 + 못 찾은 이름 6) = 10/56
+    expect(m.unlistedRequestRate.value).toBe(0.179);
     // 그중 주소 4/10, 검색 3/10
     expect(m.unlistedViaLinkRate.value).toBe(0.4);
     expect(m.unlistedViaSearchRate.value).toBe(0.3);
@@ -251,9 +251,8 @@ describe('unlistedMetrics — 목록에 없는 곡 (T41, SPEC 4.10)', () => {
 
   it('분모가 0이면 null(0%로 꾸미지 않음), 새 곡 수는 0', () => {
     const zero = unlistedMetrics({
-      parsed: 0,
+      setsMade: 0,
       seedNotFound: 0,
-      linkInputs: 0,
       linkUnlisted: 0,
       searchesUsed: 0,
       removed: 0,

@@ -263,6 +263,13 @@ export async function createPlaylist(
       const seed = req.seed;
       await softTally(events, () => deps.tally?.failure({ uid, ...seed }));
       await undoCreateAt(db, events, uid, now);
+      // 현황판 "목록에 없던 요청"(T41): 다시 읽기까지 끝난 최종 실패만 한 번 센다(추천 단계 기록은 시도마다 남음)
+      await events.record({
+        type: 'seed_unlisted',
+        attrs: { path: 'name', result: 'not_found' },
+        outcome: 'rejected',
+        actorUid: uid,
+      });
       return { ok: false, reason: rec.reason, seed: { artist: seed.artist, title: seed.title } };
     }
     return { ok: false, reason: rec.reason };
