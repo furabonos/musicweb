@@ -283,5 +283,6 @@
   "admin.stat.signups": "New sign-ups",
   "admin.statChart": "Last 30 days",
   "admin.statTable": "Show numbers by day",
-  "admin.statDay": "Day"
+  "admin.statDay": "Day",
+  "nav.admin": "관리자 페이지"
 }

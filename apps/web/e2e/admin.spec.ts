@@ -110,3 +110,24 @@ test('방문하면 관리자 통계의 오늘 방문자가 늘고, 같은 브라
   await page.reload();
   await expect(visitors).toHaveText(String(before + 1).replace(/\B(?=(\d{3})+(?!\d))/g, ','));
 });
+
+test('위쪽 "관리자 페이지" 링크는 관리자 계정에만 보이고, 누르면 관리자 화면 (T49)', async ({
+  page,
+  browser,
+}) => {
+  await page.goto('/');
+  await signIn(page);
+  const link = page.getByRole('link', { name: '관리자 페이지' });
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole('heading', { name: '방송국 조정실' })).toBeVisible();
+
+  const ctx = await browser.newContext();
+  const other = await ctx.newPage();
+  await other.goto('/');
+  await signIn(other, 'someone@example.com');
+  await expect(other.getByRole('link', { name: 'My sets' })).toBeVisible();
+  await expect(other.getByRole('link', { name: '관리자 페이지' })).toHaveCount(0);
+  await ctx.close();
+});

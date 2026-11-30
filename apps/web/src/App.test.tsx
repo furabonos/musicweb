@@ -1147,3 +1147,45 @@ describe('약관 화면과 하단 링크 (T25)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'EN' }));
   });
 });
+
+describe('관리자 링크 (T49)', () => {
+  function show(user: { uid: string; admin?: boolean } | null) {
+    music = fakeMusic();
+    const api = {
+      onUser: (cb: (u: typeof user) => void) => {
+        cb(user);
+        return () => {};
+      },
+      siteConfig: vi.fn(async () => ({ openLink: 'direct' as const })),
+      visit: vi.fn(async () => ({ day: '2026-11-30', counted: true })),
+      me: vi.fn(async () => ME),
+      adminOverview: vi.fn(async () => {
+        throw new ApiError('permission-denied', { reason: 'notAdmin' });
+      }),
+    } as unknown as MusicwebApi;
+    render(
+      <I18nProvider>
+        <App api={api} music={music.service} path="/" />
+      </I18nProvider>,
+    );
+  }
+
+  it('관리자 표시가 있는 계정만 위쪽에 "관리자 페이지"(영어 설정에서도 한국어), 누르면 /admin', async () => {
+    show({ uid: 'u1', admin: true });
+    const link = screen.getByRole('link', { name: '관리자 페이지' });
+    expect(link.getAttribute('href')).toBe('/admin');
+    fireEvent.click(link);
+    expect(window.location.pathname).toBe('/admin');
+    expect(await screen.findByRole('alert')).toBeTruthy(); // 서버가 거부하면 거부 화면(권한은 서버가 정함)
+    window.history.pushState({}, '', '/');
+  });
+
+  it.each([
+    ['일반 계정', { uid: 'u2', admin: false }],
+    ['표시 없는 계정', { uid: 'u3' }],
+    ['로그아웃', null],
+  ])('%s에는 보이지 않는다', (_name, user) => {
+    show(user);
+    expect(screen.queryByRole('link', { name: '관리자 페이지' })).toBeNull();
+  });
+});

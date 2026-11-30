@@ -283,5 +283,6 @@
   "admin.stat.signups": "새 가입자",
   "admin.statChart": "지난 30일",
   "admin.statTable": "날짜별 숫자 보기",
-  "admin.statDay": "날짜"
+  "admin.statDay": "날짜",
+  "nav.admin": "관리자 페이지"
 }

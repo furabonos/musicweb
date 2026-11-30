@@ -9,7 +9,7 @@ import {
   type OpenLinkMode,
   type UnsupportedCode,
 } from './api';
-import { useI18n, type MessageKey } from './i18n';
+import { MESSAGES, useI18n, type MessageKey } from './i18n';
 import { OpenInYouTube } from './OpenInYouTube';
 import { Player, type PlayerHandle } from './player/Player';
 import { SharedView } from './SharedView';
@@ -361,6 +361,12 @@ export function App({
           {user && (
             <a href="/me" onClick={(e) => go(e, '/me')}>
               {t('nav.me')}
+            </a>
+          )}
+          {/* 관리자에게만(서버가 붙인 관리자 표시, T49). 관리자 화면처럼 한국어 고정(D-061). 권한은 서버가 확인한다 */}
+          {user?.admin && (
+            <a href="/admin" lang="ko" className="nav-admin" onClick={(e) => go(e, '/admin')}>
+              {MESSAGES.ko['nav.admin']}
             </a>
           )}
         </nav>

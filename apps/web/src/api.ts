@@ -148,6 +148,8 @@ export interface PickInput {
 
 export interface SignedInUser {
   uid: string;
+  /** 서버가 붙인 관리자 표시(D-022). 위쪽 메뉴에 관리자 링크를 보일지만 정한다(권한은 서버가 확인, T49) */
+  admin?: boolean;
 }
 
 /** 내 정보 `/me` (T24). 서버 `account-me` 응답 모양 */
