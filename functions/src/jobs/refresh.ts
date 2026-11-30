@@ -143,6 +143,8 @@ async function refreshLinks(
         batch.update(doc.ref, {
           ytTitle: v.title,
           channelId: v.channelId,
+          // 채널 이름은 주소로 넣은 연결만 가진다(T38). 있을 때만 갱신한다
+          ...(doc.get('channelTitle') !== undefined ? { channelTitle: v.channelTitle } : {}),
           embeddable: v.embeddable,
           madeForKids: v.madeForKids,
           durationSec: v.durationSec,

@@ -68,7 +68,9 @@ export async function explainPlaylist(
   if (!snap.exists) throw new PlaylistError('notFound');
   if (snap.get('ownerUid') !== uid) throw new PlaylistError('notOwner');
   const seed = snap.get('seed') as
-    { songId?: unknown; artist?: unknown; title?: unknown } | undefined;
+    { songId?: unknown; artist?: unknown; title?: unknown; lowInfo?: unknown } | undefined;
+  // 정보가 적은 기준 곡(T38): AI에 줄 기준 곡 이름이 없다(확인한 이름은 AI에 넘기지 않음). 한도를 쓰기 전에 거부
+  if (seed?.lowInfo === true) throw new PlaylistError('lowInfoSeed');
   if (
     typeof seed?.songId !== 'string' ||
     typeof seed.artist !== 'string' ||

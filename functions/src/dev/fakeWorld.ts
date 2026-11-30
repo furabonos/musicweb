@@ -104,13 +104,15 @@ export const FAKE_LINK_VIDEOS: Record<string, VideoDetail> = Object.fromEntries(
       // 다른 사이트에서 재생이 막힌 영상
       ['fakeNoEmbed', 'Central Cee - Doja (Official Video)', 'Central Cee', '10'],
       ['fakeReact01', 'Nobody Known - Mystery Song (Reaction)', 'Some Reactor', '10'],
+      // 음악 정보에 없는 곡이 가짜 곡 목록과 같은 채널에 올라옴(T38: 같은 채널의 곡으로 추천)
+      ['fakeOnDemo1', 'Unknown Producer - Beat Tape (Official Audio)', 'Demo Uploads', '10'],
     ] as const
   ).map(([videoId, title, channelTitle, categoryId]) => [
     videoId,
     {
       videoId,
       title,
-      channelId: 'UCfake00000000000000000',
+      channelId: videoId === 'fakeOnDemo1' ? 'UCdemo0000000000000000' : 'UCfake00000000000000000',
       channelTitle,
       // 저장·AI 전달 금지 확인용(T36): 이 글이 어디에도 남으면 안 된다
       description: 'FAKE-DESCRIPTION-DO-NOT-STORE #faketag',

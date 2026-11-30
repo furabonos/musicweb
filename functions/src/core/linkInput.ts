@@ -214,6 +214,8 @@ export async function addFromLink(
     linkedBy: 'user_link',
     ytTitle: video.title,
     channelId: video.channelId,
+    // 정보가 적은 기준 곡의 화면 표시(T38, YouTube 출처). 연결과 같이 30일 규칙을 따른다
+    channelTitle: video.channelTitle,
     embeddable: check.embeddable === true,
     madeForKids: check.madeForKids === true,
     durationSec: video.durationSec,

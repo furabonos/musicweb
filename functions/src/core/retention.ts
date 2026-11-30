@@ -15,6 +15,7 @@ export const daysBefore = (now: Date, days: number) => new Date(now.getTime() - 
 export const LINK_YT_FIELDS = [
   'ytTitle',
   'channelId',
+  'channelTitle',
   'embeddable',
   'madeForKids',
   'durationSec',

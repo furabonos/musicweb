@@ -23,11 +23,18 @@ export type CreateFailReason =
   | 'no_seed'
   | 'seed_not_found';
 
+/** 기준 곡(T38: 정보가 적은 곡이면 이름이 비고 영상 제목·채널이 YouTube 출처로 온다) */
+export interface SeedView {
+  artist: string;
+  title: string;
+  lowInfo?: { videoTitle: string; channelTitle: string };
+}
+
 export type CreateResult =
   | {
       ok: true;
       id: string;
-      seed: { artist: string; title: string };
+      seed: SeedView;
       items: PlayableItem[];
       shortfall: { requested: number; got: number } | null;
       unsupported: UnsupportedCode[];
@@ -52,7 +59,7 @@ export type OpenLinkMode = 'direct' | 'fallback';
 export interface SharedPlaylist {
   id: string;
   title: string;
-  seed: { artist: string; title: string };
+  seed: SeedView;
   items: PlayableItem[];
   locale: Locale;
   state: 'draft' | 'saved';

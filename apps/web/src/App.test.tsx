@@ -1283,24 +1283,53 @@ describe('YouTube 주소로 기준 곡 (T36)', () => {
     expect(other.createFromSong).not.toHaveBeenCalled();
   });
 
-  it('정보가 적은 곡이면(이미 있거나 새로 넣어도) 만들지 않고 솔직하게 안내', async () => {
+  it('정보가 적은 곡이면(이미 있거나 새로 넣어도) 그 곡으로 만들고, 영상 제목·채널(YouTube 출처)과 정확도 안내, 자세한 이유는 막힘 (T38)', async () => {
+    const lowInfoResult = ok(
+      [1, 2, 3].map((n) => item(n)),
+      {
+        seed: {
+          artist: '',
+          title: '',
+          lowInfo: { videoTitle: 'A.B.S.Chanel · Lil Thug', channelTitle: 'The Hustle Beats' },
+        },
+      },
+    );
     const api = fakeApi({
       checkLink: vi.fn(async () => CONFIRM),
       addFromLink: vi.fn(async () => ({ songId: 'li-1', lowInfo: true })),
+      createFromSong: vi.fn(async () => lowInfoResult),
     });
     await paste();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Make a set from this song' }));
     });
-    expect((await screen.findByTestId('link-note')).textContent).toMatch(/coming soon/);
-    expect(api.createFromSong).not.toHaveBeenCalled();
+    expect(api.createFromSong).toHaveBeenCalledWith(
+      expect.objectContaining({ seedSongId: 'li-1', count: 10 }),
+      'en',
+    );
+    expect(
+      await screen.findByText(/Based on video: A\.B\.S\.Chanel · Lil Thug · The Hustle Beats/),
+    ).toBeTruthy();
+    expect(screen.getByText('(Video title and channel: YouTube)')).toBeTruthy();
+    expect(screen.getByText(/may be less accurate/)).toBeTruthy();
+    // 사용자가 확인 창에 쓴 이름은 결과에 나오지 않는다
+    expect(document.body.textContent).not.toMatch(/Doja \(Remastered\)/);
+    const explainBtn = screen.getByRole('button', { name: 'More detail' });
+    expect(explainBtn.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText(/aren't available for songs with little info/)).toBeTruthy();
+    fireEvent.click(explainBtn);
+    expect(api.explain).not.toHaveBeenCalled();
     cleanup();
     const known = fakeApi({
       checkLink: vi.fn(async () => ({ status: 'known' as const, songId: 'li-1', lowInfo: true })),
+      createFromSong: vi.fn(async () => lowInfoResult),
     });
     await paste();
-    expect((await screen.findByTestId('link-note')).textContent).toMatch(/coming soon/);
-    expect(known.createFromSong).not.toHaveBeenCalled();
+    expect(known.createFromSong).toHaveBeenCalledWith(
+      expect.objectContaining({ seedSongId: 'li-1' }),
+      'en',
+    );
+    expect(await screen.findByText(/may be less accurate/)).toBeTruthy();
   });
 
   it('주소 한도를 다 쓰면 주소 한도 문구, 취소하면 확인 창이 닫힌다, 로그인 전엔 서버를 부르지 않는다', async () => {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MusicService } from '@musicweb/shared';
 import { ApiError, type MusicwebApi, type SharedPlaylist } from './api';
 import { SongRow } from './SongRow';
+import { LowInfoNotice, SeedLabel } from './SeedLabel';
 import { useI18n } from './i18n';
 import { OpenInYouTube } from './OpenInYouTube';
 import { Player, type PlayerHandle } from './player/Player';
@@ -70,10 +71,9 @@ export function SharedView({
       <div className="card">
         <div className="card-head">
           <h2 id="shared-title">{t('shared.title')}</h2>
-          <span className="based-on">
-            {t('results.basedOn', { title: p.seed.title, artist: p.seed.artist })}
-          </span>
+          <SeedLabel seed={p.seed} />
         </div>
+        <LowInfoNotice seed={p.seed} />
         <div className="card-body">
           <Player
             key={p.id}

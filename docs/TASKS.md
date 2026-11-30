@@ -396,7 +396,7 @@
     - unit `packages/shared/src/similarity/*.test.ts` — 같은 태그는 가까움 1, 겹치지 않으면 0, 동의어(`hip hop`/`hip-hop`) 같은 자리, 모르는 태그 무시, 낱말 목록 버전이 결과에 들어감
     - unit `functions/src/adapters/musicbrainz.test.ts`(확장) — 녹화 응답에서 태그·장르 파싱
     - integration `functions/src/core/vectors.int.test.ts` — 아티스트 2명 계산 시 `artistVectors` 2건, 태그 없는 곡은 연도 자리만
-    - rules `tests/rules/server-only.test.ts`(확장) — `artistSimilar`, `artistVectors`, `parseCache`, `resultCache`, `reasonCache`, `cooccur`, `channelSongs`, `songs/*/private/*` 누구도 읽기 불가
+    - rules `tests/rules/server-only.test.ts`(확장) — `artistSimilar`, `artistVectors`, `parseCache`, `resultCache`, `reasonCache`, `cooccur`, `songs/*/private/*` 누구도 읽기 불가
 
 - [x] **T29 비슷한 아티스트·숫자 묶음 미리 계산 작업** — SPEC 3.3, 4.3, 6.3
   - 의존: T10, T28
@@ -570,10 +570,10 @@
     - unit `functions/src/core/seedSearch.test.ts` — 목록에 있으면 검색 0회, 몫 소진 시 링크 안내 결과
     - e2e — 검색 결과 5개에서 고르기, 몫 소진 상태면 링크 안내
 
-- [ ] **T38 정보가 적은 곡의 후보와 화면 표시** — SPEC 4.3, 4.4
+- [x] **T38 정보가 적은 곡의 후보와 화면 표시** — SPEC 4.3, 4.4
   - 의존: T30, T36
   - 산출물:
-    - `core/recommend.ts`: `lowInfo` 기준 곡이면 같은 채널 곡(`channelSongs`) + 확인 이름으로 찾은 태그가 가까운 곡 + 같이 담긴 곡(T40 뒤에 연결, 없으면 건너뜀)
+    - `core/recommend.ts`: `lowInfo` 기준 곡이면 같은 채널 곡(링크 컬렉션 그룹 `channelId`, D-064) + 확인 이름으로 찾은 태그가 가까운 곡 + 같이 담긴 곡(T40 뒤에 연결, 없으면 건너뜀)
     - 이유 문장 "같은 채널의 곡"·"같이 담긴 곡", 결과에 `lowInfo` 표시
     - 화면: "정보가 적어 정확도가 낮을 수 있음" 표시, 영상 제목·채널을 YouTube 출처와 함께 보여 줌
   - 완료 기준:
@@ -584,12 +584,11 @@
   - 의존: T11, T36
   - 산출물:
     - `jobs/rematch.ts`: `lowInfo` 곡을 확인 이름으로 MusicBrainz 재조회 → 찾으면 보통 곡 + 숫자 묶음, 30일 못 찾으면 중단
-    - `jobs/channelCollect.ts`: 정보가 적은 곡이 들어온 채널의 업로드 목록에서 음악 분류 영상 수집(하룻밤 채널 50개·채널당 50개), `channelSongs` 갱신
-    - `channelSongs`를 30일 재확인·정리(`refresh`·`purge`)에 추가
+    - `jobs/channelCollect.ts`: 정보가 적은 곡이 들어온 채널의 업로드 목록에서 음악 분류 영상 수집(하룻밤 채널 50개·채널당 50개). 같은 채널 곡은 연결 문서의 `channelId`로 찾으므로 모음 문서는 없다(D-064)
   - 완료 기준:
     - integration `functions/src/jobs/rematch.int.test.ts` — 찾으면 `lowInfo=false`·mbid·태그 채움, 30일 지나면 더 조회 안 함
     - integration `functions/src/jobs/channelCollect.int.test.ts` — 상한 지킴, 음악 분류가 아니면 건너뜀, 긴급 정지면 호출 0건, 단위 사용량 기대값
-    - integration `purge.int.test.ts`(확장) — 31일 된 `channelSongs` 0건
+    - integration `channelCollect.int.test.ts` — 수집한 연결도 30일 규칙(재확인·정리) 대상인 `links`에만 있다
 
 - [x] **T40 같이 담긴 곡 집계** — SPEC 4.3a
   - 의존: T24, T30

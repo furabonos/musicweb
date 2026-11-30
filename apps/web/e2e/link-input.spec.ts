@@ -45,3 +45,31 @@ test('YouTube 분류가 음악이 아닌 영상도 이름으로 찾으면 재생
   await form.getByRole('button', { name: 'Make a set from this song' }).click();
   await expect(page.locator('ol.songs > li')).toHaveCount(10);
 });
+
+test('음악 정보에 없는 곡도 같은 채널의 곡으로 재생목록, 영상 제목·채널(YouTube 출처)과 정확도 안내 (T38)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await signIn(page, 'linker4@example.com');
+  await paste(page, 'https://youtu.be/fakeOnDemo1');
+  const form = page.getByTestId('link-confirm');
+  await expect(form.getByLabel('Artist')).toHaveValue('Unknown Producer');
+  await form.getByLabel('Artist').fill('Typed Private Name');
+  await form.getByRole('button', { name: 'Make a set from this song' }).click();
+  await expect(page.getByRole('heading', { name: 'Your set' })).toBeVisible();
+  await expect(page.locator('ol.songs > li')).toHaveCount(10);
+  await expect(
+    page.getByText('Based on video: Unknown Producer - Beat Tape (Official Audio) · Demo Uploads'),
+  ).toBeVisible();
+  await expect(page.getByText('(Video title and channel: YouTube)')).toBeVisible();
+  await expect(page.getByText(/may be less accurate/)).toBeVisible();
+  await expect(
+    page.locator('ol.songs').getByText('Uploaded on the same channel.').first(),
+  ).toBeVisible();
+  // 확인 창에 쓴 이름은 결과 화면에 나오지 않는다
+  await expect(page.locator('body')).not.toContainText('Typed Private Name');
+  await expect(page.getByRole('button', { name: 'More detail' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+});

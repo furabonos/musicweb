@@ -7,7 +7,7 @@ import { BudgetExceededError } from './budget.js';
 import { songKey, type SongDoc } from './catalog.js';
 import type { ParsedRequest } from './parseRequest.js';
 import { toSparse, toVector } from '@musicweb/shared/similarity';
-import { recommend, type RecommendPorts } from './recommend.js';
+import { averageVector, recommend, type RecommendPorts } from './recommend.js';
 
 const NOW = new Date('2026-11-22T00:00:00Z');
 const RH = 'a74b1b7f-71a5-4011-9441-d0b5e4122711';
@@ -969,5 +969,189 @@ describe('같이 담긴 곡 출처 (T40, SPEC 4.3a)', () => {
         attrs: { code: 'error', where: 'recommend.cooccur' },
       }),
     );
+  });
+});
+
+describe('정보가 적은 기준 곡 (T38, SPEC 4.4)', () => {
+  const LI = 'li-000000000000000000000001';
+  const CH = 'UCbeatChannel000000000001';
+  const MUSE = '11111111-1111-4111-8111-111111111111';
+  const ON_CHANNEL = {
+    mbid: mbid(40),
+    artist: 'Beat Maker',
+    artistMbid: null,
+    title: 'Night Drive',
+    releaseYear: 2023,
+  };
+  const BY_LABEL = {
+    mbid: mbid(41),
+    artist: 'Muse',
+    artistMbid: MUSE,
+    title: 'Hysteria',
+    releaseYear: 2003,
+  };
+  const SIMILAR = {
+    mbid: mbid(42),
+    artist: 'Placebo',
+    artistMbid: '33333333-3333-4333-8333-333333333333',
+    title: 'Every You Every Me',
+    releaseYear: 1998,
+  };
+  const SAVED_WITH = {
+    mbid: mbid(43),
+    artist: 'Interpol',
+    artistMbid: null,
+    title: 'Evil',
+    releaseYear: 2004,
+  };
+  const vec = (tags: string[], year: number) => {
+    const v = toVector(
+      tags.map((name) => ({ name, source: 'musicbrainz' as const })),
+      year,
+    );
+    return { w: toSparse(v.tags), decade: v.decade };
+  };
+  function lowInfoWorld(label: string | null = 'muse') {
+    const s = setup(
+      world({
+        catalog: [SEED, ON_CHANNEL, BY_LABEL, SIMILAR, SAVED_WITH],
+        links: {
+          [ON_CHANNEL.mbid]: [link('onChannel01')],
+          [BY_LABEL.mbid]: [link('byLabel0001')],
+          [SIMILAR.mbid]: [link('similar0001')],
+          [SAVED_WITH.mbid]: [link('savedWith01')],
+        },
+      }),
+    );
+    const asked: string[] = [];
+    s.ports.lowInfoSeed = async (id) =>
+      id === LI
+        ? {
+            channelId: CH,
+            videoTitle: 'Some Upload (Official)',
+            channelTitle: 'Beat Channel',
+            labelArtist: label,
+          }
+        : null;
+    s.ports.channelSongs = async (ch, limit) => {
+      asked.push(`channel:${ch}:${limit}`);
+      // 기준 곡 자신(정보가 적은 곡)도 같은 채널에 있다: 후보에서 빠져야 한다
+      return ch === CH ? [LI, ON_CHANNEL.mbid] : [];
+    };
+    s.ports.artistSongs = async (name) => {
+      asked.push(`artist:${name}`);
+      return name === 'muse' ? [BY_LABEL] : [];
+    };
+    s.ports.cooccur = async (id) => {
+      asked.push(`cooccur:${id}`);
+      return [{ songId: SAVED_WITH.mbid, weight: 4 }];
+    };
+    s.ports.precomputed = {
+      similar: async (a) => (a === MUSE ? [{ artistMbid: SIMILAR.artistMbid, score: 90 }] : null),
+      vectors: async (ids) =>
+        new Map(
+          ids.flatMap(
+            (
+              id,
+            ): [
+              string,
+              { songId: string; w: Record<string, number>; decade: number | null }[],
+            ][] =>
+              id === MUSE
+                ? [[id, [{ songId: BY_LABEL.mbid, ...vec(['alternative rock'], 2003) }]]]
+                : id === SIMILAR.artistMbid
+                  ? [[id, [{ songId: SIMILAR.mbid, ...vec(['alternative rock'], 1998) }]]]
+                  : [],
+          ),
+        ),
+    };
+    return { ...s, asked };
+  }
+  const lowReq = (over: Partial<ParsedRequest> = {}) =>
+    req({ seed: null, lowInfoSeedId: LI, ...over });
+
+  it('같은 채널·확인한 아티스트와 가까운 곡·같이 담긴 곡이 후보가 되고, AI·외부 호출 0건, 이름 없는 이유 문장', async () => {
+    const { ports, calls, asked, events } = lowInfoWorld();
+    const r = await recommend(ports, lowReq({ count: 4 }), { uid: 'u1' }, { mode: 'ai' });
+    if (!r.ok) throw new Error('fail');
+    expect(asked).toEqual([`channel:${CH}:30`, 'artist:muse', `cooccur:${LI}`]);
+    expect(new Set(r.items.map((i) => i.title))).toEqual(
+      new Set(['Night Drive', 'Hysteria', 'Every You Every Me', 'Evil']),
+    );
+    expect(r.items.map((i) => i.songId)).not.toContain(LI);
+    // AI 설정이어도 AI를 부르지 않고, 음악 데이터·YouTube도 부르지 않는다
+    expect(calls.filter((c) => !c.startsWith('links:'))).toEqual([]);
+    expect(r.usedAi).toBe(false);
+    expect(r.pickedBy).toBe('rule');
+    expect(events.some((e) => e.type === 'ai_fallback')).toBe(false);
+    expect(r.seed).toEqual({
+      songId: LI,
+      artistMbid: null,
+      artist: '',
+      title: '',
+      lowInfo: { videoTitle: 'Some Upload (Official)', channelTitle: 'Beat Channel' },
+    });
+    const reasons = Object.fromEntries(r.items.map((i) => [i.title, i.reason]));
+    expect(reasons['Night Drive']).toBe('Uploaded on the same channel.');
+    expect(reasons['Evil']).toBe('Often saved in sets with this video.');
+    // 태그가 겹치면 태그 문장(이름 없음)
+    expect(reasons['Every You Every Me']).toMatch(/alternative rock/i);
+    for (const reason of Object.values(reasons)) expect(reason).not.toMatch(/muse/i);
+  });
+
+  it('한국어 화면은 한국어 이름 없는 문장, 확인한 이름이 없거나 곡 목록에 없으면 채널·같이 담긴 곡만', async () => {
+    const { ports, asked } = lowInfoWorld(null);
+    const r = await recommend(ports, lowReq({ count: 2, locale: 'ko' }), { uid: 'u1' });
+    if (!r.ok) throw new Error('fail');
+    expect(asked).not.toContainEqual(expect.stringMatching(/^artist:/));
+    expect(Object.fromEntries(r.items.map((i) => [i.title, i.reason]))).toEqual({
+      'Night Drive': '같은 채널에 올라온 곡이에요.',
+      Evil: '이 영상과 재생목록에 같이 담긴 곡이에요.',
+    });
+    const other = lowInfoWorld('nobody known');
+    const r2 = await recommend(other.ports, lowReq({ count: 10 }), { uid: 'u1' });
+    if (!r2.ok) throw new Error('fail');
+    expect(r2.items.map((i) => i.title).sort()).toEqual(['Evil', 'Night Drive']);
+    expect(r2.shortfall).toEqual({ requested: 10, got: 2, reason: 'not_enough_playable' });
+  });
+
+  it('정보가 적은 곡이 아니거나 재생할 연결이 없으면 seed_not_found, 보조 읽기가 실패해도 나머지 출처로 고른다', async () => {
+    const { ports, events } = lowInfoWorld();
+    const r = await recommend(ports, lowReq({ lowInfoSeedId: 'li-unknown' }), { uid: 'u1' });
+    expect(r).toEqual({ ok: false, reason: 'seed_not_found' });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'request_parse_failed',
+        attrs: { reason: 'seed_not_found' },
+      }),
+    );
+    const down = lowInfoWorld();
+    down.ports.channelSongs = async () => {
+      throw new Error('firestore unavailable');
+    };
+    const r2 = await recommend(down.ports, lowReq({ count: 3 }), { uid: 'u1' });
+    if (!r2.ok) throw new Error('fail');
+    expect(r2.items.map((i) => i.title)).not.toContain('Night Drive');
+    expect(r2.items.length).toBe(3);
+    expect(down.events).toContainEqual(
+      expect.objectContaining({
+        type: 'error',
+        attrs: { code: 'error', where: 'recommend.channel' },
+      }),
+    );
+  });
+
+  it('averageVector: 길이 1로 맞추고 연대는 가장 많은 것, 태그가 없으면 null', () => {
+    const v = averageVector([
+      { songId: 'a', ...vec(['rock'], 1997) },
+      { songId: 'b', ...vec(['rock', 'pop'], 1995) },
+      { songId: 'c', ...vec(['pop'], 2004) },
+    ]);
+    if (!v) throw new Error('null');
+    const norm = Math.sqrt(v.tags.reduce((a, x) => a + x * x, 0));
+    expect(norm).toBeCloseTo(1, 3);
+    expect(v.decade).toBe(1990);
+    expect(averageVector([])).toBeNull();
+    expect(averageVector([{ songId: 'x', w: {}, decade: 1990 }])).toBeNull();
   });
 });
