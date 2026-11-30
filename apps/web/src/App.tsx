@@ -244,6 +244,18 @@ export function App({
   const mine = user && left?.uid === user.uid ? left : null;
   const needsConsent = mine !== null && !mine.consented;
 
+  // 동의 전에 만들려고 하면 위쪽 동의 안내로 옮기고 "동의합니다"에 포커스를 둔다.
+  // 아래 오류 안내로 옮기면 동의 안내가 화면 밖에 남아 무엇을 해야 하는지 안 보이기 때문이다
+  const consentRef = useRef<HTMLElement>(null);
+  const agreeRef = useRef<HTMLButtonElement>(null);
+  const [consentNudge, setConsentNudge] = useState(0);
+  const nudgeConsent = () => setConsentNudge((n) => n + 1);
+  useEffect(() => {
+    if (!consentNudge) return;
+    consentRef.current?.scrollIntoView?.({ block: 'center' });
+    agreeRef.current?.focus({ preventScroll: true });
+  }, [consentNudge, needsConsent]);
+
   // 약관 동의(T25): 로그인했는데 지금 판에 동의하지 않았으면 위쪽에 안내를 띄운다
   const [agreeing, setAgreeing] = useState(false);
   // retry: 다시 누르기 / reload: 서버의 약관 판이 이 화면보다 새것(새로 불러야 새 약관이 보임)
@@ -298,7 +310,7 @@ export function App({
     setFail(null);
     setLinkNote(null);
     if (!user) setError({ key: 'errors.signIn' });
-    else if (needsConsent) setError({ key: 'errors.consent' });
+    else if (needsConsent) nudgeConsent();
     return !!user && !needsConsent;
   }
   async function checkLink(videoId: string) {
@@ -347,7 +359,7 @@ export function App({
       return;
     }
     if (needsConsent) {
-      setError({ key: 'errors.consent' });
+      nudgeConsent();
       return;
     }
     setCreating(true);
@@ -361,11 +373,11 @@ export function App({
         setFail(r.reason);
       }
     } catch (err) {
-      setError(errorMessage(err, locale));
-      // 서버가 동의가 필요하다고 하면(약관 판이 바뀜 등) 위쪽 안내를 바로 띄운다. 아래 loadLeft가 다시 확인한다
+      // 서버가 동의가 필요하다고 하면(약관 판이 바뀜 등) 위쪽 안내를 바로 띄우고 그리로 옮긴다. 아래 loadLeft가 다시 확인한다
       if (err instanceof ApiError && err.details.reason === 'consentRequired') {
         setLeft((l) => (l ? { ...l, consented: false } : l));
-      }
+        nudgeConsent();
+      } else setError(errorMessage(err, locale));
     } finally {
       setCreating(false);
       loadLeft();
@@ -478,7 +490,12 @@ export function App({
       </header>
 
       {needsConsent && (
-        <section className="wrap consent" aria-labelledby="consent-title" data-testid="consent">
+        <section
+          className="wrap consent"
+          aria-labelledby="consent-title"
+          data-testid="consent"
+          ref={consentRef}
+        >
           <div className="notice notice-info">
             <strong id="consent-title">{t('consent.title')}</strong>
             <p>{t('consent.body')}</p>
@@ -498,6 +515,7 @@ export function App({
                 type="button"
                 className="btn-accent"
                 data-testid="consent-agree"
+                ref={agreeRef}
                 disabled={agreeing}
                 onClick={() => void agree()}
               >
