@@ -13,6 +13,7 @@ import { isPlayable, linkCheckDoc } from './linkInput.js';
  *    틀 수 있는 영상만 보여 준다. 각 확인 결과를 `linkChecks`에 하루 둬서, 고르면 주소로 넣기(T36)의 확인 창으로
  *    바로 간다(그때 주소 한도·YouTube를 다시 쓰지 않음).
  * 3. 몫이나 사용자 한도를 다 쓰면 "YouTube 주소를 붙여 넣어 주세요"(paste_link).
+ * 아티스트가 비면(곡 이름만 친 경우, D-068) 곡 목록 확인 없이 곡 이름만으로 검색한다. 이름은 고른 뒤 확인 창에서 받는다.
  * 검색 문장·결과 제목은 이벤트에 남기지 않는다(결과 종류만).
  */
 export const SEED_SEARCH_RESULTS = 5;
@@ -61,25 +62,26 @@ export async function seedSearch(
   const artist = names.artist.trim();
   const title = names.title.trim();
 
-  // 1. 곡 목록(검색 없이)
-  const byKey = await db
-    .collection('songs')
-    .where('key', '==', songKey(artist, title))
-    .limit(5)
-    .get();
-  const known = byKey.docs.find((d) => d.get('lowInfo') !== true && !!d.get('mbid'));
-  if (known) {
-    await record(ports.events, uid, 'known');
-    return { status: 'known', songId: known.id };
+  // 1. 곡 목록(검색 없이). 아티스트를 모르면 건너뛴다
+  if (artist) {
+    const byKey = await db
+      .collection('songs')
+      .where('key', '==', songKey(artist, title))
+      .limit(5)
+      .get();
+    const known = byKey.docs.find((d) => d.get('lowInfo') !== true && !!d.get('mbid'));
+    if (known) {
+      await record(ports.events, uid, 'known');
+      return { status: 'known', songId: known.id };
+    }
   }
 
   // 2. 검색 1회 + 상세
   let videos: VideoDetail[];
   try {
-    const ids = (await ports.search(`${artist} ${title}`, uid, SEED_SEARCH_RESULTS)).slice(
-      0,
-      SEED_SEARCH_RESULTS,
-    );
+    const ids = (
+      await ports.search(artist ? `${artist} ${title}` : title, uid, SEED_SEARCH_RESULTS)
+    ).slice(0, SEED_SEARCH_RESULTS);
     const details = ids.length ? await ports.videos(ids) : [];
     // 검색 순서를 지킨다
     videos = ids.flatMap((id) => details.filter((v) => v.videoId === id && isPlayable(v)));

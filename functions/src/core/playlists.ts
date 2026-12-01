@@ -272,6 +272,8 @@ export async function createPlaylist(
       });
       return { ok: false, reason: rec.reason, seed: { artist: seed.artist, title: seed.title } };
     }
+    // 곡 이름만 친 요청(AI가 기준 곡을 못 정함)도 화면이 "YouTube에서 찾아보기"를 권하므로 간격에서 뺀다(D-068)
+    if (rec.reason === 'no_seed' && parsed.via !== 'pick') await undoCreateAt(db, events, uid, now);
     return { ok: false, reason: rec.reason };
   }
   // 이번 요청에서 AI를 불렀나: 해석(저장된 해석 제외)·다시 읽기·추천 후보·고르기 (T35)

@@ -294,7 +294,7 @@
   "footer.dataNote": "(tags CC BY-NC-SA · not YouTube)",
   "consent.reload": "The terms were just updated. Reload the page to read the new version.",
   "consent.reloadButton": "Reload",
-  "picker.noMatch": "Not in our song list yet. Describe it in the box below (for example “songs like Doja by Central Cee”) and we'll look it up.",
+  "picker.noMatch": "Not in our song list yet. You can look it up on YouTube.",
   "admin.stats": "Visits and usage (Korea time)",
   "admin.statsHelp": "Visitors are counted once a day and once a month per browser, including your own visits. New sign-ups are accounts that agreed to the terms for the first time.",
   "admin.statToday": "Today ({day})",
@@ -317,5 +317,6 @@
   "link.expired": "That check has expired. Paste the link again.",
   "errors.linkLimit": "You've used today's YouTube links. They reset at {time}.",
   "admin.userCounter.links": "YouTube links per person per day",
-  "link.notFound": "We couldn't find a song with these names in our music info. Fix the artist and song name and try again. If it still fails, this video can't be added because YouTube doesn't list it as music."
+  "link.notFound": "We couldn't find a song with these names in our music info. Fix the artist and song name and try again. If it still fails, this video can't be added because YouTube doesn't list it as music.",
+  "seedSearch.byTitle": "“{title}” isn’t in our song list yet. Look it up on YouTube? (Writing “Song by Artist” helps us find it in our list.)"
 }

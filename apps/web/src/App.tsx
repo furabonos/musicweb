@@ -61,6 +61,9 @@ const FAIL_MESSAGE: Record<CreateFailReason, MessageKey> = {
   not_understood: 'errors.not_understood',
 };
 
+/** 이 실패에는 "YouTube에서 찾아보기"를 붙인다 */
+const SEARCHABLE_FAIL = new Set<CreateFailReason>(['seed_not_found', 'not_understood', 'no_seed']);
+
 function errorMessage(err: unknown, locale: Locale): Message {
   if (!(err instanceof ApiError)) return { key: 'errors.generic' };
   const reason = err.details.reason;
@@ -292,7 +295,7 @@ export function App({
     // YouTube 주소 하나만 넣었으면 그 영상의 곡을 기준 곡으로(T36)
     const videoId = videoIdFromUrl(text);
     if (videoId) await checkLink(videoId);
-    else await run(() => api.create(text, locale));
+    else await run(() => api.create(text, locale), text);
   }
 
   // YouTube 주소로 기준 곡 넣기(T36): 확인 창(이름 두 칸)과 결과 안내
@@ -311,6 +314,7 @@ export function App({
         locale,
       ),
     );
+  const titleOnly = fail === 'not_understood' && !!failSeed && !failSeed.artist;
   /** 이름 검색(T37) 버튼: 실패 안내를 지우지 않고 로그인·동의만 확인한다 */
   function searchAllowed() {
     if (!user) setError({ key: 'errors.signIn' });
@@ -362,7 +366,8 @@ export function App({
   }
 
   /** 곡 고르기와 검색창이 같이 쓰는 만들기 흐름 */
-  async function run(make: () => Promise<CreateResult>) {
+  /** typed: 검색창에 친 글. 기준 곡을 못 읽거나 못 찾으면 그 글(곡 이름)로 YouTube 검색을 권한다(D-068) */
+  async function run(make: () => Promise<CreateResult>, typed?: string) {
     if (creating) return;
     setError(null);
     setFail(null);
@@ -383,7 +388,10 @@ export function App({
         setSavedId(null);
       } else {
         setFail(r.reason);
-        setFailSeed(r.seed ?? null);
+        const title = typed?.trim() ?? '';
+        setFailSeed(
+          r.seed ?? (title && SEARCHABLE_FAIL.has(r.reason) ? { artist: '', title } : null),
+        );
       }
     } catch (err) {
       // 서버가 동의가 필요하다고 하면(약관 판이 바뀜 등) 위쪽 안내를 바로 띄우고 그리로 옮긴다. 아래 loadLeft가 다시 확인한다
@@ -591,6 +599,17 @@ export function App({
                 api={api}
                 busy={creating}
                 onPick={(input) => void run(() => api.createFromSong(input, locale))}
+                renderNoMatch={(title) => (
+                  <SeedSearch
+                    key={title}
+                    api={api}
+                    names={{ artist: '', title }}
+                    allowed={searchAllowed}
+                    onKnown={(songId) => void fromSong(songId)}
+                    onPick={(videoId) => void checkLink(videoId)}
+                    onError={(err) => setError(errorMessage(err, locale))}
+                  />
+                )}
               />
               <p className="picker-or">{t('picker.orType')}</p>
               <form className="search" onSubmit={(e) => void submit(e)}>
@@ -667,7 +686,22 @@ export function App({
                   {t(error.key, error.vars)}
                 </div>
               )}
-              {fail && (
+              {titleOnly && failSeed && (
+                // 간단 모드에서 곡 이름만 친 경우: 형식 안내 대신 바로 찾아보기(D-068)
+                <div className="notice notice-info" role="status" ref={noticeRef}>
+                  {t('seedSearch.byTitle', { title: failSeed.title })}
+                  <SeedSearch
+                    key={failSeed.title}
+                    api={api}
+                    names={failSeed}
+                    allowed={searchAllowed}
+                    onKnown={(songId) => void fromSong(songId)}
+                    onPick={(videoId) => void checkLink(videoId)}
+                    onError={(err) => setError(errorMessage(err, locale))}
+                  />
+                </div>
+              )}
+              {fail && !titleOnly && (
                 <div className="notice notice-error" role="alert" ref={noticeRef}>
                   {t(FAIL_MESSAGE[fail])}
                   <ul>
@@ -675,7 +709,7 @@ export function App({
                     <li>{t('errors.example2')}</li>
                     <li>{t('errors.example3')}</li>
                   </ul>
-                  {fail === 'seed_not_found' && failSeed && (
+                  {(fail === 'seed_not_found' || fail === 'no_seed') && failSeed && (
                     <SeedSearch
                       key={`${failSeed.artist}|${failSeed.title}`}
                       api={api}

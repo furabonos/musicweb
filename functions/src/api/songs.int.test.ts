@@ -376,6 +376,14 @@ describe('이름으로 YouTube 검색해 기준 곡 고르기 (T37, SPEC 4.4)', 
     expect(JSON.stringify(events.docs.map((d) => d.data()))).not.toMatch(/Unlisted|Hidden/);
   });
 
+  it('아티스트 없이 곡 이름만으로도 검색한다(D-068), 곡 이름도 없으면 거부', async () => {
+    const { token, uid } = await googleSignIn('s5@example.com');
+    const r = await search('', 'Hidden Track', token);
+    expect((r.result as { status: string }).status).toBe('results');
+    expect(await usage(uid, 'searches')).toBe(1);
+    expect((await search('Unlisted Singer', ' ', token)).error?.status).toBe('INVALID_ARGUMENT');
+  });
+
   it('기준 곡 몫이 0이면 주소를 붙여 넣으라는 결과(사용자 한도도 쓰지 않음), 후보 몫은 그대로', async () => {
     await db.doc('config/runtime').set({ limits: { service: { ytSearchSeed: 0 } } });
     const { token, uid } = await googleSignIn('s3@example.com');

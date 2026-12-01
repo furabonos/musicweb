@@ -23,10 +23,14 @@ test('절약 모드면 안내가 보이고, 규칙으로 읽히는 요청은 AI 
   await expect(page.locator('ol.songs')).not.toContainText('Demo pick');
 });
 
-test('절약 모드에서 규칙으로 못 읽는 문장은 형식 안내와 함께 다시 묻는다', async ({ page }) => {
+test('절약 모드에서 규칙으로 못 읽는 문장은 형식 안내와 함께 YouTube에서 찾아보기를 권한다 (D-068)', async ({
+  page,
+}) => {
   await page.goto('/');
   await signIn(page);
   await page.getByLabel('Describe the music you want').fill('something chill for studying');
   await page.getByRole('button', { name: 'Make it' }).click();
-  await expect(page.getByRole('alert')).toContainText('Song by Artist');
+  const notice = page.getByRole('status').filter({ hasText: 'Look it up on YouTube?' });
+  await expect(notice).toContainText('Song by Artist');
+  await expect(notice.getByRole('button', { name: 'Search YouTube' })).toBeVisible();
 });

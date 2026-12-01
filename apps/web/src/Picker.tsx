@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import type { MusicwebApi, PickInput, SongSuggestion } from './api';
 import { useI18n } from './i18n';
 
@@ -16,10 +24,13 @@ export function Picker({
   api,
   busy,
   onPick,
+  renderNoMatch,
 }: {
   api: MusicwebApi;
   busy: boolean;
   onPick: (input: PickInput) => void;
+  /** 목록에 없을 때 안내 아래에 둘 것(YouTube에서 찾아보기, D-068) */
+  renderNoMatch?: (title: string) => ReactNode;
 }) {
   const { t } = useI18n();
   const baseId = useId();
@@ -179,6 +190,7 @@ export function Picker({
             // 첫 화면 문단(p) 큰 글자 모양을 받지 않게 div
             <div className="picker-nomatch" role="status">
               {t('picker.noMatch')}
+              {renderNoMatch?.(q.trim())}
             </div>
           )}
         </div>

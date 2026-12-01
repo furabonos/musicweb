@@ -106,8 +106,9 @@ function linkPorts(db: Firestore): LinkPorts {
   };
 }
 
+/** 아티스트는 비어도 된다: 곡 이름만 친 사람도 검색할 수 있게(D-068) */
 const searchSeedInput = z.strictObject({
-  artist: z.string().trim().min(1).max(200),
+  artist: z.string().trim().max(200),
   title: z.string().trim().min(1).max(200),
 });
 
