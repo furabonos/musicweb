@@ -1,3 +1,4 @@
+import { SourceUnavailableError } from '../adapters/music-http.js';
 import type { VideoDetail } from '../adapters/youtube-read.js';
 import { compareKey } from '@musicweb/shared';
 import { DEMO_SEED, DEMO_SIMILAR, DEMO_SONGS } from '@musicweb/shared/demo';
@@ -160,8 +161,11 @@ export function fakeMusicAndYt(): Pick<RecommendPorts, 'music' | 'yt'> {
     music: {
       lbSearch: async () => [],
       // 주소로 넣기(T36): 이 이름만 MusicBrainz에서 "찾는다"
-      mbSearch: async (artist, title) =>
-        compareKey(artist) === 'real artist' && compareKey(title) === 'real song'
+      mbSearch: async (artist, title) => {
+        // 음악 정보 서버 장애 흉내(D-069)
+        if (compareKey(artist) === 'outage artist')
+          throw new SourceUnavailableError('musicbrainz', null);
+        return compareKey(artist) === 'real artist' && compareKey(title) === 'real song'
           ? [
               {
                 mbid: FAKE_FOUND_MBID,
@@ -174,7 +178,8 @@ export function fakeMusicAndYt(): Pick<RecommendPorts, 'music' | 'yt'> {
                 lengthMs: null,
               },
             ]
-          : [],
+          : [];
+      },
       similarRecordings: async (mbid) =>
         mbid === DEMO_SEED.mbid
           ? DEMO_SIMILAR.map((s, i) => ({

@@ -1397,6 +1397,23 @@ describe('YouTube 주소로 기준 곡 (T36)', () => {
     expect(api.createFromSong).toHaveBeenCalled();
   });
 
+  it('음악 정보 서버 장애(sourceDown)면 잠시 뒤 다시 하라는 안내, 확인 창은 남는다 (D-069)', async () => {
+    fakeApi({
+      checkLink: vi.fn(async () => CONFIRM),
+      addFromLink: vi.fn(async () => {
+        throw new ApiError('failed-precondition', { reason: 'sourceDown' });
+      }),
+    });
+    await paste();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Make a set from this song' }));
+    });
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      "We can't reach our music info service right now. Please try again in a little while.",
+    );
+    expect(screen.getByTestId('link-confirm')).toBeTruthy();
+  });
+
   it('문장 속 주소는 평소처럼 문장으로 만든다', async () => {
     const api = fakeApi();
     await paste('songs like https://youtu.be/dQw4w9WgXcQ');

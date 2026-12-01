@@ -6,6 +6,7 @@ import type { VideoDetail } from '../adapters/youtube-read.js';
 import { consume } from './budget.js';
 import { songKey } from './catalog.js';
 import type { EventSink } from './events.js';
+import { errName, isOutage } from './jobErrors.js';
 
 /**
  * YouTube 주소로 기준 곡 넣기 (SPEC 4.4 "목록에 없는 곡", T36, D-041).
@@ -43,7 +44,8 @@ export type CheckResult =
 
 export class LinkInputError extends Error {
   override name = 'LinkInputError';
-  constructor(readonly reason: 'linkExpired' | 'notMusic' | 'notFound') {
+  /** sourceDown: 음악 정보(MusicBrainz)에 연결할 수 없고, 음악 분류 영상도 아니라 정보가 적은 곡으로도 못 넣음 */
+  constructor(readonly reason: 'linkExpired' | 'notMusic' | 'notFound' | 'sourceDown') {
     super(reason);
   }
 }
@@ -341,13 +343,28 @@ export async function addFromLink(
   };
   const linkDoc = (kind: string) => linkDocFor(video, kind, 'user_link', now);
 
-  // 1·2. 곡 목록 → MusicBrainz
-  const placed = await placeByNames(
-    { db, mbSearch: ports.mbSearch },
-    video,
-    { artist, title },
-    { linkedBy: 'user_link', source: 'user_link', now },
-  );
+  // 1·2. 곡 목록 → MusicBrainz.
+  // MusicBrainz 장애면 오류로 끝내지 않고 아래 정보가 적은 곡으로 넣는다(D-069). 밤 다시 대조(T39)가
+  // 연결이 돌아온 뒤 확인 이름으로 다시 찾아 보통 곡으로 옮긴다
+  let placed: Awaited<ReturnType<typeof placeByNames>> = null;
+  let sourceDown = false;
+  try {
+    placed = await placeByNames(
+      { db, mbSearch: ports.mbSearch },
+      video,
+      { artist, title },
+      { linkedBy: 'user_link', source: 'user_link', now },
+    );
+  } catch (err) {
+    if (!isOutage(err)) throw err;
+    sourceDown = true;
+    await ports.events.record({
+      type: 'error',
+      attrs: { code: errName(err), where: 'linkInput.musicData' },
+      outcome: 'error',
+      actorUid: uid,
+    });
+  }
   if (placed) {
     await seedEvent(
       ports.events,
@@ -363,6 +380,8 @@ export async function addFromLink(
   // 이름으로 못 찾은 영상은 YouTube 분류가 음악일 때만 넣는다(브이로그 등이 곡 목록에 섞이지 않게).
   // 확인 창을 닫지 않고 이름을 고쳐 다시 찾게 한다
   if (check.music !== true) {
+    // 못 찾은 게 아니라 찾아보지 못한 것: 이름을 고치라고 하지 않고 잠시 뒤 다시 하라고 한다
+    if (sourceDown) throw new LinkInputError('sourceDown');
     await seedEvent(ports.events, uid, 'not_found');
     throw new LinkInputError('notFound');
   }

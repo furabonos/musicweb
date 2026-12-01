@@ -245,6 +245,24 @@ describe('YouTube 주소로 기준 곡 (T36, SPEC 4.4, D-041)', () => {
     });
   });
 
+  it('음악 정보 서버 장애면 음악 영상은 정보가 적은 곡으로 넣고, 음악이 아닌 영상은 sourceDown (D-069)', async () => {
+    const { token } = await googleSignIn('down@example.com');
+    await check('fakeMusic02', token);
+    const r = await add('fakeMusic02', 'Outage Artist', 'Any Song', token);
+    expect(r.error).toBeUndefined();
+    expect(r.result).toEqual({ songId: lowInfoSongId('fakeMusic02'), lowInfo: true });
+    expect(
+      (await db.doc(`songs/${lowInfoSongId('fakeMusic02')}/private/label`).get()).data(),
+    ).toMatchObject({ artist: 'Outage Artist', title: 'Any Song' });
+    const errors = await db.collection('events').where('type', '==', 'error').get();
+    expect(errors.docs.map((d) => d.get('attrs.where'))).toContain('linkInput.musicData');
+
+    await check('fakeVlog001', token);
+    const v = await add('fakeVlog001', 'Outage Artist', 'My weekend', token);
+    expect(v.error?.details?.reason).toBe('sourceDown');
+    expect((await db.doc(`songs/${lowInfoSongId('fakeVlog001')}`).get()).exists).toBe(false);
+  });
+
   it('영상 설명·태그는 확인 기록·곡·연결·비공개 이름 어디에도 없다, 이벤트는 경로·결과만', async () => {
     const { token, uid } = await googleSignIn('h@example.com');
     for (const [id, a, t] of [
