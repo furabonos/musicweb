@@ -318,5 +318,6 @@
   "errors.linkLimit": "You've used today's YouTube links. They reset at {time}.",
   "admin.userCounter.links": "YouTube links per person per day",
   "link.notFound": "We couldn't find a song with these names in our music info. Fix the artist and song name and try again. If it still fails, this video can't be added because YouTube doesn't list it as music.",
-  "seedSearch.byTitle": "“{title}” isn’t in our song list yet. Look it up on YouTube? (Writing “Song by Artist” helps us find it in our list.)"
+  "seedSearch.byTitle": "“{title}” isn’t in our song list yet. Look it up on YouTube? (Writing “Song by Artist” helps us find it in our list.)",
+  "link.sourceDown": "We can't reach our music info service right now. Please try again in a little while."
 }
