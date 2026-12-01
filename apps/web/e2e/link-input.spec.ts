@@ -98,6 +98,15 @@ test('곡을 못 찾으면 YouTube에서 찾아보기 → 결과 5개(YouTube �
   await expect(page.getByText(/may be less accurate/)).toBeVisible();
 });
 
+test('검색창에 곡 이름만 쳐도 YouTube에서 찾아보기로 이어진다 (D-068)', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page, 'searcher3@example.com');
+  await page.getByLabel('Describe the music you want').fill('hidden track');
+  await page.getByRole('button', { name: 'Make it' }).click();
+  await page.getByRole('button', { name: 'Search YouTube' }).click();
+  await expect(page.getByTestId('seed-search').getByRole('listitem')).toHaveCount(5);
+});
+
 test('기준 곡 검색 몫을 다 쓰면 YouTube 주소를 붙여 넣으라고 안내한다 (T37)', async ({ page }) => {
   await setRuntime({ ytSearchSeed: 0 });
   await page.goto('/');

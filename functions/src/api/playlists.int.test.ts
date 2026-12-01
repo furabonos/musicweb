@@ -122,6 +122,9 @@ describe('playlists-create (가짜 AI·음악 데이터)', () => {
     expect(await eventsOf('request_parse_failed')).toEqual([
       expect.objectContaining({ attrs: { reason: 'no_seed' } }),
     ]);
+    // 화면이 곡 이름으로 찾아보기를 권하므로 10초 간격에서 빠진다(D-068)
+    const again = await create(token, REQUEST);
+    expect((again.result as { ok: boolean }).ok).toBe(true);
   });
 
   it('기준 곡 아티스트를 수집 대기열에 넣음(SPEC 3.3, 누가 찾았는지 없이)', async () => {

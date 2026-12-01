@@ -149,7 +149,7 @@ export const FAKE_FOUND_MBID = 'f0000000-0000-4000-8000-000000000003';
  * 그 밖은 없음(후보 연결 검색도 이것을 쓴다)
  */
 export function fakeSearch(query: string): string[] {
-  return /unlisted singer/i.test(query)
+  return /unlisted singer|hidden track/i.test(query)
     ? ['fakeSrch001', 'fakeSrch002', 'fakeSrch003', 'fakeSrch004', 'fakeSrch005', 'fakeSrchNoE']
     : [];
 }

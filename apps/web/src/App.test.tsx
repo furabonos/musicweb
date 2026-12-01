@@ -683,19 +683,23 @@ describe('방문 세기 (T48)', () => {
 });
 
 describe('곡 고르기 (T33)', () => {
-  it('찾은 곡이 0건이면 검색창에 문장으로 적으라는 안내, 곡이 나오거나 찾기에 실패하면 안내 없음', async () => {
+  it('찾은 곡이 0건이면 YouTube에서 찾아보기 안내·버튼, 곡이 나오거나 찾기에 실패하면 안내 없음', async () => {
     const suggest = vi.fn(async (q: string) => {
       if (q === 'boom') throw new Error('down');
       return q.toLowerCase().startsWith('do')
         ? [{ songId: 's-doja', artist: 'Central Cee', title: 'Doja', releaseYear: 2022 }]
         : [];
     });
-    fakeApi({ suggest });
+    const api = fakeApi({ suggest });
     const box = screen.getByRole('combobox', { name: 'Song or artist' });
-    fireEvent.change(box, { target: { value: 'zzz' } });
-    expect((await screen.findByRole('status')).textContent).toBe(
-      "Not in our song list yet. Describe it in the box below (for example “songs like Doja by Central Cee”) and we'll look it up.",
+    fireEvent.change(box, { target: { value: 'zzz ' } });
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Not in our song list yet. You can look it up on YouTube.',
     );
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Search YouTube' }));
+    });
+    expect(api.searchSeed).toHaveBeenCalledWith({ artist: '', title: 'zzz' });
     fireEvent.change(box, { target: { value: 'Doj' } });
     await screen.findByRole('option', { name: /Doja/ });
     expect(screen.queryByText(/Not in our song list yet/)).toBeNull();
@@ -1469,8 +1473,33 @@ describe('곡을 못 찾으면 이름으로 YouTube 검색 (T37)', () => {
       'en',
     );
     cleanup();
-    fakeApi({ create: vi.fn(async () => ({ ok: false as const, reason: 'no_seed' as const })) });
+    fakeApi({ create: vi.fn(async () => ({ ok: false as const, reason: 'no_output' as const })) });
     await ask('something nice');
     expect(screen.queryByRole('button', { name: 'Search YouTube' })).toBeNull();
+  });
+
+  it('간단 모드에서 곡 이름만 쳐서 형식을 못 읽으면 형식 안내 대신 그 글로 찾아보기, AI가 곡이 없다고 하면 안내 + 버튼 (D-068)', async () => {
+    const api = fakeApi({
+      create: vi.fn(async () => ({ ok: false as const, reason: 'not_understood' as const })),
+    });
+    await ask('  wrapped around finger ');
+    expect(screen.getByRole('status').textContent).toContain(
+      '“wrapped around finger” isn’t in our song list yet. Look it up on YouTube?',
+    );
+    expect(screen.queryByText(/Right now we can only read/)).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Search YouTube' }));
+    });
+    expect(api.searchSeed).toHaveBeenCalledWith({ artist: '', title: 'wrapped around finger' });
+    cleanup();
+    const ai = fakeApi({
+      create: vi.fn(async () => ({ ok: false as const, reason: 'no_seed' as const })),
+    });
+    await ask('wrapped around finger');
+    expect(screen.getByRole('alert').textContent).toContain('We need one song to start from');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Search YouTube' }));
+    });
+    expect(ai.searchSeed).toHaveBeenCalledWith({ artist: '', title: 'wrapped around finger' });
   });
 });

@@ -17,6 +17,7 @@ export const SMOKE_CALLABLES = [
   'songs-suggest',
   'songs-checkLink',
   'songs-addFromLink',
+  'songs-searchSeed',
   'playback-reportEmbedBlocked',
   'playlists-create',
   'playlists-explain',

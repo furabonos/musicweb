@@ -130,6 +130,15 @@ describe('seedSearch', () => {
     expect(JSON.stringify(s.events)).not.toMatch(/Unlisted|Hidden/);
   });
 
+  it('아티스트 없이 곡 이름만 주면 곡 목록을 건너뛰고 곡 이름만으로 검색한다 (D-068)', async () => {
+    const s = setup([{ id: 'mbid-1', key: '|hidden track', mbid: 'mbid-1' }], {
+      ids: ['vid00000001'],
+    });
+    const r = await seedSearch(s.ports, 'u1', { artist: '  ', title: 'Hidden Track' });
+    expect(s.calls[0]).toBe('search:Hidden Track:u1:5');
+    expect(r).toMatchObject({ status: 'results', items: [{ videoId: 'vid00000001' }] });
+  });
+
   it('기준 곡 몫이나 사용자 검색 한도를 다 쓰면 주소를 붙여 넣으라는 결과, 결과가 없으면 none, 다른 오류는 그대로', async () => {
     for (const err of [
       new BudgetExceededError('service', 'ytSearchSeed', 50, 50, NOW),
